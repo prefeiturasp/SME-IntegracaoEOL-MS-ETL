@@ -31,7 +31,8 @@ O código atual define **11 modelos** em `apps/professores/models.py`.
 
 ### Fase 2 — dependem da Fase 1
 - `CargoBaseServidor` — cargo base do Professor (código cargo como ID)
-- `ContratoExterno` — contrato da Pessoa (tipo funcao como ID)
+- `ContratoExterno` — contrato da Pessoa com `codigo_tipo_funcao` e
+  `codigo_funcao_externo`, além das descrições da função e do tipo de funcionário.
 
 ### Fase 3 — dependem da Fase 2
 - `LotacaoServidor` — lotação do CargoBaseServidor

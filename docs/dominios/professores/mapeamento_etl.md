@@ -22,6 +22,10 @@ A query de contratos usa `INNER JOIN` pelo tipo de função e persiste
 Também usa `INNER JOIN` com `pessoa` por `cd_pessoa`, retornando apenas
 contratos com pessoa correspondente na origem.
 Não filtra função, cancelamento ou desligamento durante a extração.
+As descrições da função e do tipo de funcionário são obtidas por `LEFT JOIN`
+com `funcao_externo` e `tipo_funcionario_externo`, respectivamente, e gravadas
+em `dc_funcao_externo` e `dc_tipo_funcionario_externo`. Requer também a migration
+`0032_contrato_externo_descricoes` antes da recarga.
 Antes da recarga, aplicar a migration `0031_contrato_externo_codigo_funcao_externo`
 no banco `professores_db`. Registros anteriores ficam com a função nula até
 serem atualizados pela carga.
