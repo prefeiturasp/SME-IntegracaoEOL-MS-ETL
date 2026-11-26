@@ -255,6 +255,32 @@ def _task_id_execucao(execucao: EtlExecucao) -> str:
     return str(disparo.get("celery_task_id") or "")
 
 
+def _revogar_task_celery(task_id: str) -> dict[str, Any]:
+    """Revoga e termina uma task Celery pelo id, quando informado."""
+    if not task_id:
+        return {"revogado": False, "motivo": "sem_task_id"}
+
+    try:
+        aplicacao_celery.control.revoke(
+            task_id,
+            terminate=True,
+            signal="SIGKILL",
+        )
+    except Exception as erro:
+        return {
+            "revogado": False,
+            "task_id": task_id,
+            "erro": str(erro),
+        }
+
+    return {
+        "revogado": True,
+        "task_id": task_id,
+        "terminate": True,
+        "signal": "SIGKILL",
+    }
+
+
 def _coletar_ids_tasks(payload: Any) -> set[str]:
     """Coleta ids de tasks em respostas do Celery inspect."""
     ids: set[str] = set()
@@ -306,7 +332,7 @@ def _heartbeat_expirado(heartbeat: Any, limite_minutos: int) -> bool:
     """Indica se a execução está sem progresso além do limite permitido."""
     if limite_minutos <= 0 or not heartbeat:
         return False
-    return timezone.now() - heartbeat > timedelta(minutes=limite_minutos)
+    return bool(timezone.now() - heartbeat > timedelta(minutes=limite_minutos))
 
 
 def _novo_task_id() -> str:
@@ -492,7 +518,7 @@ class ExecucaoDetalheView(APIView):
         },
     )
     def delete(self, request: Request, id_execucao: str) -> Response:
-        """Cancela execução em andamento pelo id_execucao."""
+        """Cancela execução em andamento e tenta terminar a task Celery."""
         try:
             execucao = EtlExecucao.objects.get(id_execucao=id_execucao)
         except EtlExecucao.DoesNotExist:
@@ -501,7 +527,7 @@ class ExecucaoDetalheView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        if execucao.situacao != "em_execucao":
+        if execucao.situacao not in _STATUS_EM_EXECUCAO:
             return Response(
                 {
                     "erro": (
@@ -512,13 +538,32 @@ class ExecucaoDetalheView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
+        task_id = _task_id_execucao(execucao)
+        celery = _revogar_task_celery(task_id)
+
         execucao.situacao = "cancelado"
         execucao.finalizado_em = timezone.now()
-        execucao.mensagem_erro = "Cancelado manualmente via API"
+        execucao.mensagem_erro = (
+            "Cancelado manualmente via API; retomada automática bloqueada."
+        )
         execucao.save(
             update_fields=["situacao", "finalizado_em", "mensagem_erro"]
         )
-        return Response({"cancelado": str(execucao.id_execucao)})
+
+        checkpoint_cancelado = (
+            RepositorioAuditoriaPostgres().marcar_checkpoint_cancelado(
+                execucao.dominio,
+                execucao.id_execucao,
+            )
+        )
+
+        return Response(
+            {
+                "cancelado": str(execucao.id_execucao),
+                "celery": celery,
+                "checkpoint_cancelado": checkpoint_cancelado,
+            }
+        )
 
 
 @extend_schema(tags=["Execuções"])
