@@ -572,13 +572,19 @@ SQL_CONTRATOS_EXTERNOS = """
         ce.cd_unidade_educacao,
         ce.dt_cancelamento,
         ce.cd_motivo_desligamento_externo,
-        ffe.cd_funcao_externo
+        ffe.cd_funcao_externo,
+        fe.dc_funcao_externo,
+        tfe.dc_tipo_funcionario_externo
     FROM contrato_externo ce
     INNER JOIN pessoa p
         ON ce.cd_pessoa = p.cd_pessoa
     INNER JOIN funcao_funcionario_externo ffe
         ON ce.cd_tipo_funcao_funcionario_externo =
            ffe.cd_tipo_funcao_funcionario_externo
+    LEFT JOIN funcao_externo fe
+        ON ffe.cd_funcao_externo = fe.cd_funcao_externo
+    LEFT JOIN tipo_funcionario_externo tfe
+        ON ffe.cd_tipo_funcionario_externo = tfe.cd_tipo_funcionario_externo
 """
 
 SQL_TURMAS_ATRIBUIDAS_UE = """

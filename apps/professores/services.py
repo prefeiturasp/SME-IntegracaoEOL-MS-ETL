@@ -614,6 +614,8 @@ class EtlProfessoresService:
                     "pessoa_id",
                     "codigo_tipo_funcao",
                     "codigo_funcao_externo",
+                    "dc_funcao_externo",
+                    "dc_tipo_funcionario_externo",
                     "codigo_unidade_educacao",
                     "dt_cancelamento",
                     "codigo_motivo_desligamento",

@@ -17,7 +17,16 @@ class QueryContratosExternosTest(SimpleTestCase):
                 """
                 CREATE TABLE funcao_funcionario_externo (
                     cd_tipo_funcao_funcionario_externo INTEGER PRIMARY KEY,
-                    cd_funcao_externo INTEGER
+                    cd_funcao_externo INTEGER,
+                    cd_tipo_funcionario_externo INTEGER
+                );
+                CREATE TABLE funcao_externo (
+                    cd_funcao_externo INTEGER PRIMARY KEY,
+                    dc_funcao_externo TEXT
+                );
+                CREATE TABLE tipo_funcionario_externo (
+                    cd_tipo_funcionario_externo INTEGER PRIMARY KEY,
+                    dc_tipo_funcionario_externo TEXT
                 );
                 CREATE TABLE pessoa (
                     cd_pessoa INTEGER PRIMARY KEY
@@ -31,7 +40,9 @@ class QueryContratosExternosTest(SimpleTestCase):
                     cd_motivo_desligamento_externo INTEGER
                 );
                 INSERT INTO funcao_funcionario_externo VALUES
-                    (10, 3), (200, 99);
+                    (10, 3, 1), (200, 99, 2);
+                INSERT INTO funcao_externo VALUES (3, 'PROFESSOR');
+                INSERT INTO tipo_funcionario_externo VALUES (1, 'CONTRATADO');
                 INSERT INTO pessoa VALUES (500), (501);
                 INSERT INTO contrato_externo VALUES
                     (1, 500, 10, '000001', NULL, NULL),
@@ -43,7 +54,17 @@ class QueryContratosExternosTest(SimpleTestCase):
         self.assertCountEqual(
             contratos,
             [
-                (1, 500, 10, "000001", None, None, 3),
-                (2, 501, 200, "000002", "2020-01-01", 5, 99),
+                (
+                    1,
+                    500,
+                    10,
+                    "000001",
+                    None,
+                    None,
+                    3,
+                    "PROFESSOR",
+                    "CONTRATADO",
+                ),
+                (2, 501, 200, "000002", "2020-01-01", 5, 99, None, None),
             ],
         )

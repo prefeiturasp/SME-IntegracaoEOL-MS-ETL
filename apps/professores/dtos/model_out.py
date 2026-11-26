@@ -610,6 +610,8 @@ class ContratoExternoOut:
     dt_cancelamento: Any
     codigo_motivo_desligamento: int | None
     codigo_funcao_externo: int | None
+    dc_funcao_externo: str | None
+    dc_tipo_funcionario_externo: str | None
 
     def to_dict(self) -> dict[str, Any]:
         """Retorna dados do contrato externo.
@@ -625,6 +627,8 @@ class ContratoExternoOut:
             "dt_cancelamento": self.dt_cancelamento,
             "codigo_motivo_desligamento": self.codigo_motivo_desligamento,
             "codigo_funcao_externo": self.codigo_funcao_externo,
+            "dc_funcao_externo": self.dc_funcao_externo,
+            "dc_tipo_funcionario_externo": self.dc_tipo_funcionario_externo,
         }
 
 

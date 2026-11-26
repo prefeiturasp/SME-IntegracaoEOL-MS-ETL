@@ -548,12 +548,24 @@ class RowToContratoExternoTest(TestCase):
 
     def test_campos(self) -> None:
         """Verifica que os campos do contrato externo são extraídos."""
-        row = (800, 500, 10, "000001", None, None, 3)
+        row = (
+            800,
+            500,
+            10,
+            "000001",
+            None,
+            None,
+            3,
+            "PROFESSOR",
+            "CONTRATADO",
+        )
         r = _row_to_contrato_externo(row)
         self.assertEqual(r["codigo_contrato"], 800)
         self.assertEqual(r["pessoa_id"], 500)
         self.assertEqual(r["codigo_tipo_funcao"], 10)
         self.assertEqual(r["codigo_funcao_externo"], 3)
+        self.assertEqual(r["dc_funcao_externo"], "PROFESSOR")
+        self.assertEqual(r["dc_tipo_funcionario_externo"], "CONTRATADO")
         self.assertEqual(r["codigo_unidade_educacao"], "000001")
 
 
@@ -1415,7 +1427,19 @@ class EtlProfessoresServiceFase2Test(TestCase):
     ) -> None:
         """Verifica que popular_contratos_externos retorna contagem correta."""
         mock_eol.return_value.iter_query.return_value = [
-            [(800, 500, 10, "000001", None, None, 3)]
+            [
+                (
+                    800,
+                    500,
+                    10,
+                    "000001",
+                    None,
+                    None,
+                    3,
+                    "PROFESSOR",
+                    "CONTRATADO",
+                )
+            ]
         ]
         srv = EtlProfessoresService()
         resultado = srv.popular_contratos_externos()
@@ -1423,7 +1447,11 @@ class EtlProfessoresServiceFase2Test(TestCase):
         dados = mock_upsert.call_args.args[2]
         campos_atualizados = mock_upsert.call_args.args[3]
         self.assertEqual(dados[0]["codigo_funcao_externo"], 3)
+        self.assertEqual(dados[0]["dc_funcao_externo"], "PROFESSOR")
+        self.assertEqual(dados[0]["dc_tipo_funcionario_externo"], "CONTRATADO")
         self.assertIn("codigo_funcao_externo", campos_atualizados)
+        self.assertIn("dc_funcao_externo", campos_atualizados)
+        self.assertIn("dc_tipo_funcionario_externo", campos_atualizados)
 
 
 class EtlProfessoresServiceFase3Test(TestCase):
