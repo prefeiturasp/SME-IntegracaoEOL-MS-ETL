@@ -580,6 +580,7 @@ class ContratoExterno(models.Model):
     codigo_tipo_funcao = models.IntegerField(
         help_text="ID do tipo de função do funcionário externo.",
     )
+    codigo_funcao_externo = models.IntegerField(null=True, blank=True)
     codigo_unidade_educacao = models.CharField(
         max_length=20,
         help_text=_HELP_UE,

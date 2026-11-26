@@ -613,6 +613,7 @@ class EtlProfessoresService:
                 update_fields=(
                     "pessoa_id",
                     "codigo_tipo_funcao",
+                    "codigo_funcao_externo",
                     "codigo_unidade_educacao",
                     "dt_cancelamento",
                     "codigo_motivo_desligamento",

@@ -141,6 +141,7 @@ Modelos atuais de `apps/professores/models.py`.
 | `codigo_contrato` | `BigIntegerField` | primary_key=True |
 | `pessoa` | `ForeignKey` | → Pessoa |
 | `codigo_tipo_funcao` | `IntegerField` | ID do tipo de função (domínio funcional) |
+| `codigo_funcao_externo` | `IntegerField` | null=True — função obtida de `funcao_funcionario_externo` |
 | `codigo_unidade_educacao` | `CharField` | max_length=20 — ID da unidade educacional |
 | `dt_cancelamento` | `DateField` | null=True — IS NULL = ativo |
 | `codigo_motivo_desligamento` | `IntegerField` | null=True |

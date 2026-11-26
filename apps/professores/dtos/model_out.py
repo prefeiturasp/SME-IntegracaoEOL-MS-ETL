@@ -609,6 +609,7 @@ class ContratoExternoOut:
     codigo_unidade_educacao: str
     dt_cancelamento: Any
     codigo_motivo_desligamento: int | None
+    codigo_funcao_externo: int | None
 
     def to_dict(self) -> dict[str, Any]:
         """Retorna dados do contrato externo.
@@ -623,6 +624,7 @@ class ContratoExternoOut:
             "codigo_unidade_educacao": self.codigo_unidade_educacao,
             "dt_cancelamento": self.dt_cancelamento,
             "codigo_motivo_desligamento": self.codigo_motivo_desligamento,
+            "codigo_funcao_externo": self.codigo_funcao_externo,
         }
 
 
