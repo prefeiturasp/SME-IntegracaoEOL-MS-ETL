@@ -60,6 +60,29 @@ class CargoOut:
 
 
 @dataclass(slots=True)
+class CargoConcursoOut:
+    """Dados para persistência em ``CargoConcurso``."""
+
+    codigo: int
+    descricao: str | None
+    numero_processo: int
+    cargo: int
+
+    def to_dict(self) -> dict[str, Any]:
+        """Retorna os campos do cargo de concurso..
+
+        Returns:
+            Dados prontos para persistir.
+        """
+        return {
+            "codigo": self.codigo,
+            "descricao": self.descricao,
+            "numero_processo": self.numero_processo,
+            "cargo": self.cargo,
+        }
+
+
+@dataclass(slots=True)
 class CargoBaseServidorOut:
     """Estrutura para o model ``CargoBaseServidor``."""
 

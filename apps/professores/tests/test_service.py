@@ -17,6 +17,7 @@ from apps.professores.dtos.model_in import (
 )
 from apps.professores.models import (
     Cargo,
+    CargoConcurso,
     FuncionarioSistemaPerfil,
     FuncionarioUnidadeEducacional,
     Professor,
@@ -24,6 +25,7 @@ from apps.professores.models import (
 from apps.professores.queries import (
     CARGOS_PROFESSOR,
     SQL_ATRIBUICOES_AULA,
+    SQL_CARGO_CONCURSO,
     SQL_CARGOS,
     SQL_DISCIPLINAS_TURMAS_ATRIBUIDAS_UE,
     SQL_FUNCIONARIO_SISTEMA_PERFIL,
@@ -1336,6 +1338,32 @@ class EtlProfessoresServiceFase1Test(TestCase):
         )
         self.assertIs(mock_refresh.call_args.args[0], Cargo)
 
+    @patch(_FULL_REFRESH_PATCH, return_value=2)
+    @patch(_EOL_PATCH)
+    def test_popular_cargos_concurso(
+        self, mock_eol: MagicMock, mock_refresh: MagicMock
+    ) -> None:
+        """Verifica o mapeamento e o envio das linhas para a recarga."""
+        linha = (1, None, 101, 10)
+        mock_iter_query = mock_eol.return_value.iter_query
+        mock_iter_query.return_value = [[linha, linha]]
+        srv = EtlProfessoresService(anos_letivos=[2026])
+
+        resultado = srv.popular_cargos_concurso()
+
+        self.assertEqual(resultado, 2)
+        mock_iter_query.assert_called_once_with(SQL_CARGO_CONCURSO, None)
+        mock_refresh.assert_called_once()
+        modelo, lotes = mock_refresh.call_args.args
+        self.assertIs(modelo, CargoConcurso)
+        self.assertEqual(
+            [
+                (obj.codigo, obj.descricao, obj.numero_processo, obj.cargo)
+                for obj in next(lotes)
+            ],
+            [linha, linha],
+        )
+
     @patch(_UPSERT_PATCH, return_value=1)
     @patch(_EOL_PATCH)
     def test_popular_pessoas(
@@ -1756,6 +1784,10 @@ class EtlProfessoresServiceExecutarTest(TestCase):
         resultado = srv.executar(fase_inicial=1)
         self.assertEqual(srv.ultima_fase_concluida, 4)
         self.assertIn("professor", resultado)
+        self.assertEqual(
+            list(resultado)[:4],
+            ["professor", "cargo", "cargo_concurso", "pessoa"],
+        )
         self.assertIn("atribuicao_aula", resultado)
         self.assertIn("funcionario_unidade_educacional", resultado)
 

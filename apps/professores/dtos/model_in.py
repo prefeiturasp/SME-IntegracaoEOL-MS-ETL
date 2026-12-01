@@ -8,6 +8,7 @@ if TYPE_CHECKING:
         AtribuicaoAulaOut,
         AtribuicaoExternoOut,
         CargoBaseServidorOut,
+        CargoConcursoOut,
         CargoOut,
         CargoSobrepostoServidorOut,
         ContratoExternoOut,
@@ -75,6 +76,27 @@ class CargoIn:
             codigo_cargo=self.cd_cargo,
             nome_cargo=self.dc_cargo,
             dt_cancelamento=self.dt_cancelamento,
+        )
+
+
+@dataclass(slots=True)
+class CargoConcursoIn:
+    """Linha da consulta de cargos de concurso do EOL."""
+
+    codigo: int
+    descricao: str | None
+    numero_processo: int
+    cargo: int
+
+    def to_domain(self) -> "CargoConcursoOut":
+        """Retorna os dados do concurso para persistência."""
+        from apps.professores.dtos.model_out import CargoConcursoOut
+
+        return CargoConcursoOut(
+            codigo=self.codigo,
+            descricao=self.descricao,
+            numero_processo=self.numero_processo,
+            cargo=self.cargo,
         )
 
 
