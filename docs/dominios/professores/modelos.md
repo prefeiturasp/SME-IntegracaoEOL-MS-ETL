@@ -134,15 +134,23 @@ Modelos atuais de `apps/professores/models.py`.
 ### ContratoExterno
 
 - **db_table:** `contrato_externo`
-- **Fonte EOL:** `contrato_externo`
+- **Fonte EOL:** `contrato_externo` com `INNER JOIN` em `pessoa` por
+  `cd_pessoa` e em `funcao_funcionario_externo` por
+  `cd_tipo_funcao_funcionario_externo`.
+
+As descrições vêm de `funcao_externo` e `tipo_funcionario_externo` por
+`LEFT JOIN`, sem excluir contratos quando o catálogo estiver ausente.
 
 | Campo | Tipo | Detalhes |
 |---|---|---|
 | `codigo_contrato` | `BigIntegerField` | primary_key=True |
 | `pessoa` | `ForeignKey` | → Pessoa |
 | `codigo_tipo_funcao` | `IntegerField` | ID do tipo de função (domínio funcional) |
+| `codigo_funcao_externo` | `IntegerField` | null=True — função obtida de `funcao_funcionario_externo` |
+| `dc_funcao_externo` | `CharField` | max_length=100; null=True — descrição da função |
+| `dc_tipo_funcionario_externo` | `CharField` | max_length=100; null=True — descrição do tipo de funcionário |
 | `codigo_unidade_educacao` | `CharField` | max_length=20 — ID da unidade educacional |
-| `dt_cancelamento` | `DateField` | null=True — IS NULL = ativo |
+| `dt_cancelamento` | `DateField` | null=True — data de cancelamento |
 | `codigo_motivo_desligamento` | `IntegerField` | null=True |
 
 Índices: `codigo_unidade_educacao`, `dt_cancelamento`.

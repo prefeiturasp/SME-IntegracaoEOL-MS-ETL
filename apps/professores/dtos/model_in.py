@@ -505,6 +505,9 @@ class ContratoExternoIn:
     cd_unidade_educacao: Any
     dt_cancelamento: Any
     cd_motivo_desligamento_externo: Any
+    cd_funcao_externo: Any
+    dc_funcao_externo: Any
+    dc_tipo_funcionario_externo: Any
 
     def to_domain(self) -> "ContratoExternoOut":
         """Retorna dados normalizados do contrato externo.
@@ -521,6 +524,9 @@ class ContratoExternoIn:
             codigo_unidade_educacao=str(self.cd_unidade_educacao).strip(),
             dt_cancelamento=self.dt_cancelamento,
             codigo_motivo_desligamento=self.cd_motivo_desligamento_externo,
+            codigo_funcao_externo=self.cd_funcao_externo,
+            dc_funcao_externo=self.dc_funcao_externo,
+            dc_tipo_funcionario_externo=self.dc_tipo_funcionario_externo,
         )
 
 
