@@ -18,6 +18,7 @@ from apps.professores.dtos.model_in import (
     AtribuicaoAulaIn,
     AtribuicaoExternoIn,
     CargoBaseServidorIn,
+    CargoConcursoIn,
     CargoIn,
     CargoSobrepostoServidorIn,
     ContratoExternoIn,
@@ -49,6 +50,7 @@ from apps.professores.models import (
     AtribuicaoExterno,
     Cargo,
     CargoBaseServidor,
+    CargoConcurso,
     CargoSobrepostoServidor,
     ContratoExterno,
     DisciplinaTurmaAtribuidaUe,
@@ -71,6 +73,7 @@ from apps.professores.queries import (
     SQL_ADMINISTRADORES_SGP,
     SQL_ATRIBUICOES_AULA,
     SQL_ATRIBUICOES_EXTERNO,
+    SQL_CARGO_CONCURSO,
     SQL_CARGOS,
     SQL_CARGOS_BASE,
     SQL_CARGOS_SOBREPOSTOS,
@@ -469,6 +472,7 @@ def _upsert_incremental(
 _TABELAS_FULL_REFRESH: frozenset[str] = frozenset(
     {
         "cargo",
+        "cargo_concurso",
         "lotacao_servidor",
         "cargo_sobreposto_servidor",
         "funcao_atividade_cargo_servidor",
@@ -486,6 +490,7 @@ _TABELAS_FULL_REFRESH: frozenset[str] = frozenset(
 _ORDEM_TABELAS: tuple[str, ...] = (
     "professor",
     "cargo",
+    "cargo_concurso",
     "pessoa",
     "administrador_escola",
     "cargo_base_servidor",
@@ -576,6 +581,18 @@ class EtlProfessoresService:
                 model_class=Cargo,
                 dto_in=CargoIn,
                 pk_field="codigo_cargo",
+                update_fields=(),
+                unique_fields=(),
+                modo_escrita="full_refresh",
+            ),
+            PhaseConfig(
+                nome="cargo_concurso",
+                sql=SQL_CARGO_CONCURSO,
+                table_name="cargo_concurso",
+                source_table="cargo_concurso",
+                model_class=CargoConcurso,
+                dto_in=CargoConcursoIn,
+                pk_field="id",
                 update_fields=(),
                 unique_fields=(),
                 modo_escrita="full_refresh",
@@ -887,6 +904,10 @@ class EtlProfessoresService:
     def popular_cargos(self) -> int:
         """Popula a tabela Cargo por lote."""
         return self._popular_config("cargo")
+
+    def popular_cargos_concurso(self) -> int:
+        """Popula a tabela de cargos de concurso."""
+        return self._popular_config("cargo_concurso")
 
     def popular_pessoas(self) -> int:
         """Popula a tabela Pessoa."""
@@ -1231,6 +1252,7 @@ class EtlProfessoresService:
         logger.info("[ETL PROF] === Fase 1: Professores, Cargos e Pessoas ===")
         executar_tabela("professor", self.popular_professores)
         executar_tabela("cargo", self.popular_cargos)
+        executar_tabela("cargo_concurso", self.popular_cargos_concurso)
         executar_tabela("pessoa", self.popular_pessoas)
         executar_tabela(
             "administrador_escola", self.popular_administradores_sgp

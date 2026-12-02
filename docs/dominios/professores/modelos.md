@@ -21,6 +21,22 @@ Modelos atuais de `apps/professores/models.py`.
 
 ---
 
+### CargoConcurso
+
+- **db_table** `cargo_concurso`
+- **Fonte EOL** `tipo_concurso` e `cargo_concurso`
+- **Estratégia** recarga completa
+
+| Campo | Tipo | Detalhes |
+|---|---|---|
+| `id` | `BigAutoField` | Chave primária gerada |
+| `codigo` | `IntegerField` | Código do tipo de concurso |
+| `descricao` | `CharField` | Até 40 caracteres e aceita nulo |
+| `numero_processo` | `IntegerField` | Número do processo |
+| `cargo` | `IntegerField` | Código do cargo na origem |
+
+---
+
 ### CargoBaseServidor
 
 - **db_table:** `cargo_base_servidor`
