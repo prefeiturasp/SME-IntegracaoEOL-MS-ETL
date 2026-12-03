@@ -59,8 +59,8 @@ SQL_CARGOS = """
 SQL_CARGO_CONCURSO = """
     SELECT
         tc.cd_tipo_concurso codigo
-      , tc.dc_tipo_concurso descricao,
-      , tc.nr_processo numero_processo,
+      , tc.dc_tipo_concurso descricao
+      , tc.nr_processo numero_processo
       , cc.cd_cargo cargo
     FROM tipo_concurso tc
     INNER JOIN cargo_concurso cc
