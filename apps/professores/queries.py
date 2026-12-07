@@ -56,6 +56,20 @@ SQL_CARGOS = """
     FROM cargo c
 """
 
+SQL_CARGO_CONCURSO = """
+    SELECT
+        tc.cd_tipo_concurso codigo
+      , tc.dc_tipo_concurso descricao
+      , tc.nr_processo numero_processo
+      , cc.cd_cargo cargo
+    FROM tipo_concurso tc
+    INNER JOIN cargo_concurso cc
+        ON tc.cd_tipo_concurso = cc.cd_tipo_concurso
+    WHERE tc.dt_cancelamento IS NOT NULL
+      AND tc.nr_processo IS NOT NULL
+      AND cc.dt_fim IS NULL
+"""
+
 SQL_CARGOS_BASE = f"""
     SELECT
         cbs.cd_cargo_base_servidor,

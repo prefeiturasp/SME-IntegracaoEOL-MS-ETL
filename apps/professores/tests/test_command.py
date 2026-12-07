@@ -16,7 +16,7 @@ from apps.professores.management.commands.etl_professores import (
     _TABELAS_UPSERT,
     Command,
 )
-from apps.professores.services import _ORDEM_TABELAS
+from apps.professores.services import _ORDEM_TABELAS, EtlProfessoresService
 
 _RESULTADO_MOCK = {
     "unidade_educacional": 10,
@@ -230,6 +230,64 @@ class EtlProfessoresCommandTest(TestCase):
         execucao = EtlExecucao.objects.get(dominio="professores")
         self.assertEqual(execucao.situacao, "erro")
         self.assertIn("Retomada não executou", execucao.mensagem_erro)
+
+    @patch("apps.professores.services.EOLService")
+    def test_continuar_recarrega_e_audita_cargo_concurso(
+        self, mock_eol: MagicMock
+    ) -> None:
+        """Retoma depois de cargo ou reinicia a carga de cargo_concurso."""
+        checkpoint = EtlCheckpointDominio.objects.create(
+            dominio="professores",
+            ultima_pagina=0,
+            token_parada="0",
+            ultima_situacao="erro",
+        )
+        mock_iter_query = mock_eol.return_value.iter_query
+        mock_iter_query.return_value = [
+            [(1, None, 101, 10)],
+            [(2, "B", 102, 20)],
+        ]
+
+        for indice in ("cargo", "cargo_concurso:1"):
+            with self.subTest(indice=indice):
+                checkpoint.refresh_from_db()
+                checkpoint.ultima_pagina = 0
+                checkpoint.ultima_situacao = "erro"
+                checkpoint.indice_sincronizacao = indice
+                checkpoint.save()
+                mock_iter_query.reset_mock()
+
+                with patch.multiple(
+                    EtlProfessoresService,
+                    popular_pessoas=MagicMock(return_value=0),
+                    popular_administradores_sgp=MagicMock(return_value=0),
+                    _fase_2=MagicMock(),
+                    _fase_3=MagicMock(),
+                    _fase_4=MagicMock(),
+                ):
+                    self._executar(["--continuar"])
+
+                mock_iter_query.assert_called_once()
+                checkpoint.refresh_from_db()
+                escrita = EtlExecucaoTabelaEscrita.objects.get(
+                    id_execucao=checkpoint.ultimo_id_execucao,
+                    tabela_destino="cargo_concurso",
+                )
+                self.assertEqual(escrita.modo_escrita, "full_refresh")
+                self.assertEqual(escrita.linhas_escritas, 2)
+                leitura = EtlExecucaoTabelaLida.objects.get(
+                    id_execucao=checkpoint.ultimo_id_execucao,
+                    tabela_origem="cargo_concurso",
+                )
+                self.assertEqual(leitura.linhas_lidas, 2)
+                self.assertEqual(leitura.numero_pagina, 2)
+                progresso = EtlProgressoExecucao.objects.get(
+                    id_execucao=checkpoint.ultimo_id_execucao,
+                    fase_nome="cargo_concurso",
+                )
+                self.assertEqual(progresso.fase_numero, 3)
+                self.assertEqual(progresso.total_fases, 22)
+                self.assertEqual(progresso.linhas_lidas, 2)
 
     @patch(
         "apps.professores.management.commands.etl_professores.EtlProfessoresService"

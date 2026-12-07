@@ -1,10 +1,12 @@
 """Testes de string representation dos modelos de professores."""
 
+from django.db import models
 from django.test import TestCase
 
 from apps.professores.models import (
     Cargo,
     CargoBaseServidor,
+    CargoConcurso,
     FuncionarioCargo,
     FuncionarioSistemaPerfil,
     FuncionarioUnidadeEducacional,
@@ -40,6 +42,19 @@ class ProfessoresModelsTest(TestCase):
         p = Professor(codigo_rf="12345", nome="P")
         obj = CargoBaseServidor(id=1, professor=p)
         self.assertEqual(str(obj), "CargoBase #1 RF=12345")
+
+    def test_cargo_concurso_campos(self) -> None:
+        """Confere o contrato da tabela de cargos de concurso."""
+        meta = CargoConcurso._meta
+        self.assertEqual(meta.db_table, "cargo_concurso")
+        self.assertIsInstance(meta.pk, models.BigAutoField)
+        for nome in ("codigo", "numero_processo", "cargo"):
+            campo = meta.get_field(nome)
+            self.assertIsInstance(campo, models.IntegerField)
+            self.assertFalse(campo.null)
+        descricao = meta.get_field("descricao")
+        self.assertEqual(descricao.max_length, 40)
+        self.assertTrue(descricao.null)
 
     def test_pessoa_str(self) -> None:
         """Verifica __str__ de Pessoa."""

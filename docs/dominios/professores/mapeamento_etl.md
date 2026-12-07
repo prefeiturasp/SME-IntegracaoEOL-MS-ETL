@@ -8,7 +8,14 @@ dependencias conceituais.
 | Grupo | Destino | Estratégia | Origem |
 |---|---|---|---|
 | Professores | `professor` | incremental | servidores |
+| Cargos | `cargo` | completa | `cargo` |
+| Cargos de concurso | `cargo_concurso` | completa | `tipo_concurso` + `cargo_concurso` |
 | Pessoas | `pessoa` | incremental | pessoas |
+
+A consulta `SQL_CARGO_CONCURSO` une as tabelas pelo código do tipo de
+concurso. Seleciona tipos com data de cancelamento e número de processo
+preenchidos e vínculos com cargo sem data de fim. Persiste `codigo`,
+`descricao`, `numero_processo` e `cargo` e preserva repetições da origem.
 
 ## Fase 2 — dependem da Fase 1
 

@@ -19,14 +19,12 @@ Descrições e nomes são resolvidos em tempo de resposta pelo **Transition Gate
 A carga é organizada por fases para preservar a ordem natural entre servidores,
 vínculos, atribuições e consultas consolidadas.
 
-## Total de modelos do app
-
-O código atual define **11 modelos** em `apps/professores/models.py`.
-
 ## Fases implementadas
 
 ### Fase 1 — sem dependências internas
 - `Professor` — servidores com cargo de professor
+- `Cargo` — catálogo de cargos do EOL
+- `CargoConcurso` — vínculos entre tipos de concurso e cargos
 - `Pessoa` — pessoas físicas (externos ativos)
 
 ### Fase 2 — dependem da Fase 1
@@ -54,7 +52,7 @@ digraph G {
     rankdir=TB;
     node [shape=box, style="rounded"];
 
-    F1 [label="Fase 1\nProfessor / Pessoa"];
+    F1 [label="Fase 1\nProfessor / Cargo / CargoConcurso / Pessoa"];
     F2 [label="Fase 2\nCargoBase / Contrato"];
     F3 [label="Fase 3\nVinculos / Atribuicoes"];
     F4 [label="Fase 4\nConsultas consolidadas"];

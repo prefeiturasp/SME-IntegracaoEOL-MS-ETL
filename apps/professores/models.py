@@ -67,6 +67,18 @@ class Cargo(models.Model):
         return f"{self.codigo_cargo} - {self.nome_cargo}"
 
 
+class CargoConcurso(models.Model):
+    """Cargos relacionados ao tipo de concurso."""
+
+    codigo = models.IntegerField()
+    descricao = models.CharField(max_length=40, null=True, blank=True)
+    numero_processo = models.IntegerField()
+    cargo = models.IntegerField()
+
+    class Meta:
+        db_table = "cargo_concurso"
+
+
 class CargoBaseServidor(models.Model):
     """Nomeação/cargo base do servidor no quadro funcional."""
 

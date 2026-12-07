@@ -19,6 +19,8 @@ Faz `delete()` em todos os registros uma única vez, seguido de `bulk_create()` 
 Não usa transação global — a tabela fica temporariamente vazia durante a carga.
 Usado em tabelas sem chave natural estável para hash por linha.
 
+- `cargo`
+- `cargo_concurso`
 - `lotacao_servidor`
 - `cargo_sobreposto_servidor`
 - `funcao_atividade_cargo_servidor`
