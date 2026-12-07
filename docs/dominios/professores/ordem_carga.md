@@ -31,6 +31,7 @@ A ordem abaixo preserva as dependencias entre os grupos de dados do dominio.
 20. `turma_atribuida_ue`
 21. `disciplina_turma_atribuida_ue`
 22. `professor_escola_ano`
+23. `usuario_eol_servidor`
 
 ## Diagrama
 
@@ -68,3 +69,9 @@ representa a visao de turmas que nasce do vinculo com a unidade educacional.
 
 Os componentes das turmas abrangidas tambem sao consolidados na fase final,
 depois que a relacao entre funcionario e turma esta definida.
+
+## UsuarioEolServidor
+
+Os dados pessoais e funcionais dos servidores são consolidados na fase
+final, preservando os vínculos de cargo base, cargo sobreposto, funções
+de atividade, atribuições e informações de laudo retornados pela origem.
