@@ -12,6 +12,7 @@ from apps.professores.models import (
     FuncionarioUnidadeEducacional,
     Pessoa,
     Professor,
+    UsuarioEolServidor,
 )
 
 
@@ -170,3 +171,25 @@ class ProfessoresModelsTest(TestCase):
             constraint.name for constraint in meta.constraints
         }
         self.assertIn("uq_fsp_login_perfil_sis", nomes_constraints)
+
+    def test_usuario_eol_servidor_meta_e_str(self) -> None:
+        """Valide os metadados e a representação do servidor."""
+        obj = UsuarioEolServidor(
+            codigo_servidor=100,
+            codigo_rf="0012345",
+        )
+
+        self.assertEqual(str(obj), "100 - 0012345")
+
+        meta = UsuarioEolServidor._meta
+
+        self.assertEqual(meta.db_table, "usuario_eol_servidor")
+        self.assertIsInstance(meta.pk, models.BigAutoField)
+        self.assertEqual(meta.get_field("codigo_rf").max_length, 7)
+        self.assertEqual(meta.get_field("nome").max_length, 70)
+        self.assertEqual(meta.get_field("cpf").max_length, 11)
+        self.assertEqual(meta.get_field("tipo_laudo").max_length, 1)
+        self.assertIn(
+            "idx_ues_codigo_servidor",
+            {indice.name for indice in meta.indexes},
+        )

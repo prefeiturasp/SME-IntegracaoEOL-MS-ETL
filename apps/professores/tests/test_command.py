@@ -286,7 +286,7 @@ class EtlProfessoresCommandTest(TestCase):
                     fase_nome="cargo_concurso",
                 )
                 self.assertEqual(progresso.fase_numero, 3)
-                self.assertEqual(progresso.total_fases, 22)
+                self.assertEqual(progresso.total_fases, 23)
                 self.assertEqual(progresso.linhas_lidas, 2)
 
     @patch(
