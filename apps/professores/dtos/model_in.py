@@ -1,7 +1,10 @@
 """DTOs de entrada para o domínio Professores."""
 
 from dataclasses import dataclass
+from datetime import date, datetime, time
 from typing import TYPE_CHECKING, Any
+
+from apps.core.libs.helpers import make_aware
 
 if TYPE_CHECKING:
     from apps.professores.dtos.model_out import (
@@ -26,6 +29,7 @@ if TYPE_CHECKING:
         ProfessorEscolaAnoOut,
         ProfessorOut,
         TurmaAtribuidaUeOut,
+        UsuarioEolServidorOut,
     )
 
 
@@ -874,4 +878,91 @@ class DisciplinaTurmaAtribuidaUeIn:
             tipo_escola=self.tipo_escola,
             cargo=self.cargo,
             cargo_sobreposto=self.cargo_sobreposto,
+        )
+
+
+@dataclass(slots=True)
+class UsuarioEolServidorIn:
+    """Dados da consulta de usuários do EOL."""
+
+    codigo_rf: Any
+    nome: Any
+    cpf: Any
+    codigo_servidor: Any
+    tipo_laudo: Any
+    data_cessacao_laudo: Any
+    cargo_id: Any
+    codigo_cargo_sobreposto_referencia: Any
+    cargo_base_id: Any
+    codigo_componente_curricular: Any
+    tipo_escola_cargo_base: Any
+    data_atribuicao: Any
+    cargo_base: Any
+    tipo_unidade_educacao_base: Any
+    cargo_sobreposto_id: Any
+    cargo_sobreposto_objeto_id: Any
+    tipo_escola_cargo_sobreposto: Any
+    codigo_cargo_sobreposto: Any
+    tipo_unidade_educacao_sobre: Any
+    codigo_funcao_atividade: Any
+    tipo_escola_funcao_atividade: Any
+    tipo_unidade_educacao_funcao_atividade: Any
+
+    def to_domain(self) -> "UsuarioEolServidorOut":
+        """Retorna dados do usuário EOL para persistência."""
+        from apps.professores.dtos.model_out import UsuarioEolServidorOut
+
+        data_atribuicao = self.data_atribuicao
+
+        if isinstance(data_atribuicao, date) and not isinstance(
+            data_atribuicao, datetime
+        ):
+            data_atribuicao = datetime.combine(
+                data_atribuicao, time.min
+            )
+
+        data_cessacao_laudo = self.data_cessacao_laudo
+
+        if isinstance(data_cessacao_laudo, date) and not isinstance(
+            data_cessacao_laudo, datetime
+        ):
+            data_cessacao_laudo = datetime.combine(
+                data_cessacao_laudo, time.min
+            )
+
+        return UsuarioEolServidorOut(
+            codigo_rf=(
+                str(self.codigo_rf)
+                if self.codigo_rf is not None
+                else None
+            ),
+            nome=self.nome,
+            cpf=(
+                str(self.cpf)
+                if self.cpf is not None
+                else None
+            ),
+            codigo_servidor=self.codigo_servidor,
+            tipo_laudo=self.tipo_laudo,
+            data_cessacao_laudo=make_aware(data_cessacao_laudo),
+            cargo_id=self.cargo_id,
+            codigo_cargo_sobreposto_referencia=(
+                self.codigo_cargo_sobreposto_referencia
+            ),
+            cargo_base_id=self.cargo_base_id,
+            codigo_componente_curricular=self.codigo_componente_curricular,
+            tipo_escola_cargo_base=self.tipo_escola_cargo_base,
+            data_atribuicao=make_aware(data_atribuicao),
+            cargo_base=self.cargo_base,
+            tipo_unidade_educacao_base=self.tipo_unidade_educacao_base,
+            cargo_sobreposto_id=self.cargo_sobreposto_id,
+            cargo_sobreposto_objeto_id=self.cargo_sobreposto_objeto_id,
+            tipo_escola_cargo_sobreposto=self.tipo_escola_cargo_sobreposto,
+            codigo_cargo_sobreposto=self.codigo_cargo_sobreposto,
+            tipo_unidade_educacao_sobre=self.tipo_unidade_educacao_sobre,
+            codigo_funcao_atividade=self.codigo_funcao_atividade,
+            tipo_escola_funcao_atividade=self.tipo_escola_funcao_atividade,
+            tipo_unidade_educacao_funcao_atividade=(
+                self.tipo_unidade_educacao_funcao_atividade
+            ),
         )
