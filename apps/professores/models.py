@@ -1118,6 +1118,14 @@ class UsuarioEolServidor(models.Model):
                 fields=["codigo_servidor"],
                 name="idx_ues_codigo_servidor",
             ),
+            models.Index(
+                fields=["codigo_rf"],
+                name="idx_ues_codigo_rf",
+            ),
+            models.Index(
+                fields=["cpf"],
+                name="idx_ues_cpf",
+            ),
         ]
 
     def __str__(self) -> str:
