@@ -173,7 +173,7 @@ class ProfessoresModelsTest(TestCase):
         self.assertIn("uq_fsp_login_perfil_sis", nomes_constraints)
 
     def test_usuario_eol_servidor_meta_e_str(self) -> None:
-        """Valide os metadados e a representação do servidor."""
+        """Valide os metadados e a representação textual do servidor."""
         obj = UsuarioEolServidor(
             codigo_servidor=100,
             codigo_rf="0012345",
@@ -189,7 +189,18 @@ class ProfessoresModelsTest(TestCase):
         self.assertEqual(meta.get_field("nome").max_length, 70)
         self.assertEqual(meta.get_field("cpf").max_length, 11)
         self.assertEqual(meta.get_field("tipo_laudo").max_length, 1)
-        self.assertIn(
-            "idx_ues_codigo_servidor",
-            {indice.name for indice in meta.indexes},
+
+        indices = {indice.name: indice.fields for indice in meta.indexes}
+
+        self.assertEqual(
+            indices["idx_ues_codigo_servidor"],
+            ["codigo_servidor"],
+        )
+        self.assertEqual(
+            indices["idx_ues_codigo_rf"],
+            ["codigo_rf"],
+        )
+        self.assertEqual(
+            indices["idx_ues_cpf"],
+            ["cpf"],
         )
