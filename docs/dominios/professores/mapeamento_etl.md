@@ -58,6 +58,7 @@ serem atualizados pela carga.
 | Perfis de sistema por funcionario | `funcionario_sistema_perfil` | incremental | perfis por login no CoreSSO |
 | Turmas por abrangencia de unidade | `turma_atribuida_ue` | completa | turmas associadas ao vinculo de unidade |
 | Componentes por abrangencia de unidade | `disciplina_turma_atribuida_ue` | completa | componentes disponiveis nas turmas abrangidas |
+| Usuários EOL por servidor | `usuario_eol_servidor` | completa | `v_servidor_cotic` + vínculos funcionais, atribuições e laudos |
 
 ## Vínculos funcionais por funcionário
 
@@ -104,6 +105,34 @@ de valores previamente armazenados em cache. A carga deve manter uma escolha
 estável para que o microsserviço entregue respostas previsíveis, ainda que
 casos de empate possam divergir da escolha observada em uma execução específica
 do legado.
+
+## Usuários EOL por servidor
+
+A tabela `usuario_eol_servidor` consolida os dados pessoais e funcionais
+dos servidores para consultas por código do servidor.
+
+A consulta `SQL_USUARIOS_EOL` reúne informações das seguintes fontes:
+
+- `v_servidor_cotic`
+- `v_cargo_base_cotic`
+- `lotacao_servidor`
+- `cargo_sobreposto_servidor`
+- `funcao_atividade_cargo_servidor`
+- `v_cadastro_unidade_educacao`
+- `escola`
+- `atribuicao_aula`
+- `laudo_medico`
+
+A extração preserva os critérios de vigência dos vínculos funcionais,
+os cargos base sem término de nomeação e sem cancelamento, as
+atribuições não canceladas do ano corrente e o último laudo por cargo
+sem publicação de cessação.
+
+A data de atribuição considera a atribuição de aula e, na sua ausência,
+a data de início da lotação ou de designação da função de atividade.
+
+Os dados são disponibilizados no `professores_db` para consumo pelo
+MS Professores.
 
 ## Filtro incremental por ano letivo
 

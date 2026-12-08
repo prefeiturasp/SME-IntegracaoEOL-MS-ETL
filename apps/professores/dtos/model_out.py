@@ -1142,3 +1142,62 @@ class DisciplinaTurmaAtribuidaUeOut:
                 self.cargo_sobreposto
             ),
         }
+
+
+@dataclass(slots=True)
+class UsuarioEolServidorOut:
+    """Estrutura para o model UsuarioEolServidor."""
+
+    codigo_rf: str | None
+    nome: str | None
+    cpf: str | None
+    codigo_servidor: int
+    tipo_laudo: str | None
+    data_cessacao_laudo: datetime.datetime | None
+    cargo_id: int
+    codigo_cargo_sobreposto_referencia: int | None
+    cargo_base_id: int
+    codigo_componente_curricular: int | None
+    tipo_escola_cargo_base: int | None
+    data_atribuicao: datetime.datetime | None
+    cargo_base: int | None
+    tipo_unidade_educacao_base: int | None
+    cargo_sobreposto_id: int | None
+    cargo_sobreposto_objeto_id: int | None
+    tipo_escola_cargo_sobreposto: int | None
+    codigo_cargo_sobreposto: int | None
+    tipo_unidade_educacao_sobre: int | None
+    codigo_funcao_atividade: int | None
+    tipo_escola_funcao_atividade: int | None
+    tipo_unidade_educacao_funcao_atividade: int | None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Retorna dados prontos para persistência."""
+        return {
+            "codigo_rf": self.codigo_rf,
+            "nome": self.nome,
+            "cpf": self.cpf,
+            "codigo_servidor": self.codigo_servidor,
+            "tipo_laudo": self.tipo_laudo,
+            "data_cessacao_laudo": self.data_cessacao_laudo,
+            "cargo_id": self.cargo_id,
+            "codigo_cargo_sobreposto_referencia": (
+                self.codigo_cargo_sobreposto_referencia
+            ),
+            "cargo_base_id": self.cargo_base_id,
+            "codigo_componente_curricular": self.codigo_componente_curricular,
+            "tipo_escola_cargo_base": self.tipo_escola_cargo_base,
+            "data_atribuicao": self.data_atribuicao,
+            "cargo_base": self.cargo_base,
+            "tipo_unidade_educacao_base": self.tipo_unidade_educacao_base,
+            "cargo_sobreposto_id": self.cargo_sobreposto_id,
+            "cargo_sobreposto_objeto_id": self.cargo_sobreposto_objeto_id,
+            "tipo_escola_cargo_sobreposto": self.tipo_escola_cargo_sobreposto,
+            "codigo_cargo_sobreposto": self.codigo_cargo_sobreposto,
+            "tipo_unidade_educacao_sobre": self.tipo_unidade_educacao_sobre,
+            "codigo_funcao_atividade": self.codigo_funcao_atividade,
+            "tipo_escola_funcao_atividade": self.tipo_escola_funcao_atividade,
+            "tipo_unidade_educacao_funcao_atividade": (
+                self.tipo_unidade_educacao_funcao_atividade
+            ),
+        }
