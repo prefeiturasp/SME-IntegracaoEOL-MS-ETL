@@ -1,6 +1,7 @@
 """Testes de _row_to_*, _full_refresh e EtlProfessoresService."""
 
 import datetime
+from collections.abc import Iterator
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 from uuid import UUID
@@ -21,6 +22,7 @@ from apps.professores.models import (
     FuncionarioSistemaPerfil,
     FuncionarioUnidadeEducacional,
     Professor,
+    UsuarioEolServidor,
 )
 from apps.professores.queries import (
     CARGOS_PROFESSOR,
@@ -34,6 +36,7 @@ from apps.professores.queries import (
     SQL_FUNCIONARIOS_UNIDADE_EDUCACIONAL,
     SQL_FUNCIONARIOS_VINCULOS_FUNCIONAIS,
     SQL_TURMAS_ATRIBUIDAS_UE,
+    SQL_USUARIOS_EOL,
 )
 from apps.professores.services import (
     EtlProfessoresService,
@@ -1761,6 +1764,104 @@ class EtlProfessoresServiceFase4Test(TestCase):
             ["login", "perfil", "sis_id"],
         )
 
+    @patch(_EOL_PATCH)
+    def test_popular_usuarios_eol(self, mock_eol: MagicMock) -> None:
+        """Verifique a extração e persistência dos usuários do EOL."""
+        dt = datetime.datetime(2026, 2, 1, 7, 30)
+
+        mock_eol.return_value.iter_query.return_value = [
+            [
+                (
+                    "0012345", "ANA SILVA", "00123456789", 100,
+                    "R", None, 200, 337, 200, 138, 1, dt,
+                    32, 1, 300, 300, 2, 337, 1, 15, 1, 1,
+                )
+            ],
+            [
+                (
+                    None, None, None, 101, None, None,
+                    201, None, 201, None, None, None,
+                    32, None, None, None, None, None,
+                    None, None, None, None,
+                )
+            ],
+        ]
+
+        srv = EtlProfessoresService()
+
+        resultado = srv.popular_usuarios_eol()
+
+        self.assertEqual(resultado, 2)
+
+        mock_eol.return_value.iter_query.assert_called_once_with(
+            SQL_USUARIOS_EOL, None
+        )
+
+        registros = UsuarioEolServidor.objects.using("professores_db")
+
+        self.assertEqual(registros.count(), 2)
+
+        usuario = registros.get(codigo_servidor=100)
+
+        self.assertEqual(usuario.codigo_rf, "0012345")
+        self.assertEqual(usuario.cpf, "00123456789")
+        self.assertEqual(usuario.tipo_laudo, "R")
+        self.assertEqual(usuario.cargo_base_id, 200)
+        self.assertEqual(usuario.cargo_sobreposto_id, 300)
+        self.assertEqual(usuario.codigo_funcao_atividade, 15)
+        self.assertEqual(
+            usuario.data_atribuicao,
+            timezone.make_aware(dt),
+        )
+
+        usuario = registros.get(codigo_servidor=101)
+
+        self.assertIsNone(usuario.codigo_rf)
+        self.assertIsNone(usuario.cpf)
+        self.assertIsNone(usuario.data_atribuicao)
+        self.assertIsNone(usuario.cargo_sobreposto_id)
+
+        mock_eol.return_value.iter_query.return_value = []
+
+        self.assertEqual(srv.popular_usuarios_eol(), 0)
+        self.assertFalse(registros.exists())
+
+    @patch(_EOL_PATCH)
+    def test_popular_usuarios_eol_rollback(
+        self, mock_eol: MagicMock
+    ) -> None:
+        """Verifique a preservação dos registros após falha na carga."""
+        registros = UsuarioEolServidor.objects.using("professores_db")
+
+        registros.create(
+            codigo_servidor=100,
+            cargo_id=200,
+            cargo_base_id=200,
+            cargo_base=32,
+        )
+
+        def lotes() -> Iterator[list[tuple[Any, ...]]]:
+            """Retorne um lote antes de interromper a leitura."""
+            yield [
+                (
+                    "0012345", "ANA SILVA", None, 101,
+                    None, None, 201, None, 201, None,
+                    None, None, 32, None, None, None,
+                    None, None, None, None, None, None,
+                )
+            ]
+            raise RuntimeError("Falha na leitura")
+
+        mock_eol.return_value.iter_query.return_value = lotes()
+
+        srv = EtlProfessoresService()
+
+        with self.assertRaises(RuntimeError):
+            srv.popular_usuarios_eol()
+
+        self.assertEqual(registros.count(), 1)
+        self.assertEqual(registros.get().codigo_servidor, 100)
+
 
 class EtlProfessoresServiceExecutarTest(TestCase):
     """Testes para o método executar do EtlProfessoresService."""
@@ -1826,6 +1927,7 @@ class EtlProfessoresServiceExecutarTest(TestCase):
                 "turma_atribuida_ue": 1,
                 "disciplina_turma_atribuida_ue": 1,
                 "professor_escola_ano": 1,
+                "usuario_eol_servidor": 1,
             },
         )
 

@@ -44,6 +44,8 @@ vínculos, atribuições e consultas consolidadas.
 - `FuncionarioUnidadeEducacional` — consulta consolidada por unidade educacional
 - `TurmaAtribuidaUe` — turmas sob abrangência de unidade
 - `DisciplinaTurmaAtribuidaUe` — componentes das turmas sob abrangência de unidade
+- `UsuarioEolServidor` — dados pessoais e funcionais dos servidores, 
+incluindo cargos base, cargos sobrepostos, funções de atividade e laudos.
 
 ## Fluxo
 

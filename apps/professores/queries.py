@@ -1479,3 +1479,161 @@ SQL_FUNCIONARIO_SISTEMA_PERFIL = """
     ) AS Funcionarios
     GROUP BY login, perfil, sis_id;
 """
+
+SQL_USUARIOS_EOL = """
+    SELECT DISTINCT
+        servidor.Rf AS codigo_rf,
+        servidor.Nome AS nome,
+        servidor.Cpf AS cpf,
+        servidor.CodigoServidor AS codigo_servidor,
+        laudo.cd_tipo_laudo AS tipo_laudo,
+        laudo.dt_publicacao_doc_cessacao_laudo AS data_cessacao_laudo,
+        servidor.CdCargoBaseServidor AS cargo_id,
+        servidor.CargoSobre AS codigo_cargo_sobreposto_referencia,
+        servidor.CdCargoBaseServidor AS cargo_base_id,
+        atb.cd_componente_curricular AS codigo_componente_curricular,
+        COALESCE(ue.tp_escola, servidor.TipoEscolaBase)
+            AS tipo_escola_cargo_base,
+        COALESCE(atb.dt_atribuicao_aula, servidor.Atribuicao)
+            AS data_atribuicao,
+        servidor.CargoBase AS cargo_base,
+        servidor.TipoUnidadeEducacaoBase AS tipo_unidade_educacao_base,
+        servidor.CdCargoSobrepostoServidor AS cargo_sobreposto_id,
+        servidor.CdCargoSobrepostoServidor AS cargo_sobreposto_objeto_id,
+        servidor.TipoEscolaSobre AS tipo_escola_cargo_sobreposto,
+        servidor.CargoSobre AS codigo_cargo_sobreposto,
+        servidor.TipoUnidadeEducacaoSobre AS tipo_unidade_educacao_sobre,
+        servidor.CdTipoFuncaoAtividade AS codigo_funcao_atividade,
+        servidor.TipoEscolaFuncaoAtividade AS tipo_escola_funcao_atividade,
+        servidor.TipoUnidadeEducacaoFuncaoAtividade
+            AS tipo_unidade_educacao_funcao_atividade
+    FROM (
+        SELECT
+            sev.cd_registro_funcional AS Rf,
+            sev.nm_pessoa AS Nome,
+            sev.cd_cpf_pessoa AS Cpf,
+            cba.cd_cargo_base_servidor AS CdCargoBaseServidor,
+            esc_base.tp_escola AS TipoEscolaBase,
+            cba.cd_cargo AS CargoBase,
+            ue_base.tp_unidade_educacao AS TipoUnidadeEducacaoBase,
+            css.cd_cargo_sobreposto_servidor AS CdCargoSobrepostoServidor,
+            esc_sobre.tp_escola AS TipoEscolaSobre,
+            css.cd_cargo AS CargoSobre,
+            ue_sobre.tp_unidade_educacao AS TipoUnidadeEducacaoSobre,
+            COALESCE(
+                esc_fat.tp_escola,
+                ue_fat.tp_unidade_educacao
+            ) AS TipoEscolaFuncaoAtividade,
+            fat.cd_tipo_funcao AS CdTipoFuncaoAtividade,
+            ue_fat.tp_unidade_educacao AS TipoUnidadeEducacaoFuncaoAtividade,
+            sev.cd_servidor AS CodigoServidor,
+            COALESCE(ls.dt_inicio, fat.dt_designacao) AS Atribuicao
+        FROM v_servidor_cotic sev WITH (NOLOCK)
+
+        -- Cargo base
+        INNER JOIN v_cargo_base_cotic cba WITH (NOLOCK)
+            ON sev.cd_servidor = cba.cd_servidor
+
+        LEFT JOIN lotacao_servidor ls WITH (NOLOCK)
+            ON cba.cd_cargo_base_servidor = ls.cd_cargo_base_servidor
+            AND (
+                ls.dt_fim IS NULL
+                OR (
+                    ls.dt_fim IS NOT NULL
+                    AND CAST(GETDATE() AS DATE) <= ls.dt_fim
+                )
+            )
+            AND ls.dt_cancelamento IS NULL
+
+        -- Cargo sobreposto
+        LEFT JOIN cargo_sobreposto_servidor css WITH (NOLOCK)
+            ON cba.cd_cargo_base_servidor = css.cd_cargo_base_servidor
+            AND (
+                css.dt_fim_cargo_sobreposto IS NULL
+                OR css.dt_fim_cargo_sobreposto > GETDATE()
+            )
+
+        -- Funcao atividade
+        LEFT JOIN funcao_atividade_cargo_servidor fat WITH (NOLOCK)
+            ON fat.cd_cargo_base_servidor = cba.cd_cargo_base_servidor
+            AND (
+                fat.dt_cancelamento IS NULL
+                OR fat.dt_fim_funcao_atividade > GETDATE()
+            )
+            AND (
+                fat.dt_fim_funcao_atividade IS NULL
+                OR fat.dt_fim_funcao_atividade > GETDATE()
+            )
+
+        -- Unidades
+        LEFT JOIN v_cadastro_unidade_educacao ue_base WITH (NOLOCK)
+            ON ls.cd_unidade_educacao = ue_base.cd_unidade_educacao
+
+        LEFT JOIN escola esc_base WITH (NOLOCK)
+            ON esc_base.cd_escola = ls.cd_unidade_educacao
+
+        LEFT JOIN v_cadastro_unidade_educacao ue_sobre WITH (NOLOCK)
+            ON css.cd_unidade_local_servico = ue_sobre.cd_unidade_educacao
+
+        LEFT JOIN escola esc_sobre WITH (NOLOCK)
+            ON esc_sobre.cd_escola = ue_sobre.cd_unidade_educacao
+
+        LEFT JOIN v_cadastro_unidade_educacao ue_fat WITH (NOLOCK)
+            ON ue_fat.cd_unidade_educacao =
+                CASE ue_fat.tp_unidade_educacao
+                    WHEN 3 THEN CONCAT(
+                        SUBSTRING(fat.cd_unidade_local_servico, 1, 5),
+                        '0'
+                    )
+                    ELSE fat.cd_unidade_local_servico
+                END
+
+        LEFT JOIN escola esc_fat WITH (NOLOCK)
+            ON esc_fat.cd_escola = fat.cd_unidade_local_servico
+
+        WHERE cba.dt_fim_nomeacao IS NULL
+            AND cba.dt_cancelamento IS NULL
+
+    ) servidor
+
+    -- Atribuicao
+    LEFT JOIN (
+        SELECT DISTINCT
+            cd_componente_curricular,
+            cd_cargo_base_servidor,
+            dt_atribuicao_aula,
+            cd_unidade_educacao
+        FROM atribuicao_aula atb WITH (NOLOCK)
+        WHERE atb.an_atribuicao = YEAR(GETDATE())
+            AND atb.dt_cancelamento IS NULL
+            AND (
+                atb.dt_disponibilizacao_aulas IS NULL
+                OR (
+                    atb.dt_disponibilizacao_aulas IS NOT NULL
+                    AND atb.dt_cancelamento IS NULL
+                )
+            )
+    ) atb
+        ON atb.cd_cargo_base_servidor = servidor.CdCargoBaseServidor
+
+    -- Laudo
+    LEFT JOIN (
+        SELECT
+            cd_cargo_base_servidor,
+            cd_laudo_medico,
+            ROW_NUMBER() OVER (
+                PARTITION BY cd_cargo_base_servidor
+                ORDER BY cd_laudo_medico DESC
+            ) AS ordem,
+            cd_tipo_laudo,
+            dt_inicio,
+            dt_publicacao_doc_cessacao_laudo
+        FROM laudo_medico WITH (NOLOCK)
+        WHERE dt_publicacao_doc_cessacao_laudo IS NULL
+    ) laudo
+        ON laudo.cd_cargo_base_servidor = servidor.CdCargoBaseServidor
+        AND laudo.ordem = 1
+
+    LEFT JOIN escola ue
+        ON ue.cd_escola = atb.cd_unidade_educacao;
+"""

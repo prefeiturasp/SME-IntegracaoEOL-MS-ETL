@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 from inspect import Parameter, signature
 from typing import Any, cast
 
+from django.db import transaction
 from django.db.models import Q
 
 from apps.controle_auditoria.models import EtlAuditoriaLinha
@@ -36,6 +37,7 @@ from apps.professores.dtos.model_in import (
     ProfessorEscolaAnoIn,
     ProfessorIn,
     TurmaAtribuidaUeIn,
+    UsuarioEolServidorIn,
 )
 from apps.professores.dtos.model_out import (
     AtribuicaoAulaOut,
@@ -67,6 +69,7 @@ from apps.professores.models import (
     Professor,
     ProfessorEscolaAno,
     TurmaAtribuidaUe,
+    UsuarioEolServidor,
 )
 from apps.professores.queries import (
     CARGOS_PROFESSOR,
@@ -93,6 +96,7 @@ from apps.professores.queries import (
     SQL_PROFESSORES,
     SQL_PROFESSORES_ESCOLA_ANO,
     SQL_TURMAS_ATRIBUIDAS_UE,
+    SQL_USUARIOS_EOL,
 )
 
 logger = logging.getLogger(__name__)
@@ -484,6 +488,7 @@ _TABELAS_FULL_REFRESH: frozenset[str] = frozenset(
         "turma_atribuida_ue",
         "disciplina_turma_atribuida_ue",
         "administrador_escola",
+        "usuario_eol_servidor",
     }
 )
 
@@ -510,6 +515,7 @@ _ORDEM_TABELAS: tuple[str, ...] = (
     "turma_atribuida_ue",
     "disciplina_turma_atribuida_ue",
     "professor_escola_ano",
+    "usuario_eol_servidor",
 )
 
 
@@ -755,6 +761,18 @@ class EtlProfessoresService:
                 source_table="disciplina_turma_atribuida_ue",
                 model_class=DisciplinaTurmaAtribuidaUe,
                 dto_in=DisciplinaTurmaAtribuidaUeIn,
+                pk_field="id",
+                update_fields=(),
+                unique_fields=(),
+                modo_escrita="full_refresh",
+            ),
+            PhaseConfig(
+                nome="usuario_eol_servidor",
+                sql=SQL_USUARIOS_EOL,
+                table_name="usuario_eol_servidor",
+                source_table="v_servidor_cotic",
+                model_class=UsuarioEolServidor,
+                dto_in=UsuarioEolServidorIn,
                 pk_field="id",
                 update_fields=(),
                 unique_fields=(),
@@ -1244,6 +1262,11 @@ class EtlProfessoresService:
             logger.exception("Erro ao sincronizar administradores SGP")
             return 0
 
+    def popular_usuarios_eol(self) -> int:
+        """Popula a tabela de usuários do EOL."""
+        with transaction.atomic(using="professores_db"):
+            return self._popular_config("usuario_eol_servidor")
+
     def _fase_1(
         self,
         executar_tabela: Callable[[str, Callable[[], int]], None],
@@ -1330,6 +1353,9 @@ class EtlProfessoresService:
         )
         executar_tabela(
             "professor_escola_ano", self.popular_professores_escola_ano
+        )
+        executar_tabela(
+            "usuario_eol_servidor", self.popular_usuarios_eol
         )
         self.ultima_fase_concluida = 4
         logger.info("[ETL PROF] Fase 4 concluida.")

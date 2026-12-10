@@ -77,6 +77,7 @@ _FASES_MACRO: tuple[tuple[str, ...], ...] = (
         "turma_atribuida_ue",
         "disciplina_turma_atribuida_ue",
         "professor_escola_ano",
+        "usuario_eol_servidor",
     ),
 )
 _FASE_MACRO_TABELA = {
