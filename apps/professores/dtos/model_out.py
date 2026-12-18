@@ -635,6 +635,8 @@ class ContratoExternoOut:
     codigo_funcao_externo: int | None
     dc_funcao_externo: str | None
     dc_tipo_funcionario_externo: str | None
+    codigo_tipo_ue: int | None
+    codigo_tipo_escola: int | None
 
     def to_dict(self) -> dict[str, Any]:
         """Retorna dados do contrato externo.
@@ -652,6 +654,8 @@ class ContratoExternoOut:
             "codigo_funcao_externo": self.codigo_funcao_externo,
             "dc_funcao_externo": self.dc_funcao_externo,
             "dc_tipo_funcionario_externo": self.dc_tipo_funcionario_externo,
+            "codigo_tipo_ue": self.codigo_tipo_ue,
+            "codigo_tipo_escola": self.codigo_tipo_escola,
         }
 
 

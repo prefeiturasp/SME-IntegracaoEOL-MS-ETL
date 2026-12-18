@@ -603,6 +603,8 @@ class ContratoExterno(models.Model):
     )
     dt_cancelamento = models.DateField(null=True, blank=True)
     codigo_motivo_desligamento = models.IntegerField(null=True, blank=True)
+    codigo_tipo_escola = models.IntegerField(null=True, blank=True)
+    codigo_tipo_ue = models.IntegerField(null=True, blank=True)
 
     class Meta:
 
@@ -1075,12 +1077,16 @@ class UsuarioEolServidor(models.Model):
 
     id = models.BigAutoField(primary_key=True)
 
-    codigo_rf = models.CharField(max_length=7, null=True, blank=True) # NOSONAR
-    nome = models.CharField(max_length=70, null=True, blank=True) # NOSONAR
-    cpf = models.CharField(max_length=11, null=True, blank=True) # NOSONAR
+    codigo_rf = models.CharField(
+        max_length=7, null=True, blank=True
+    )  # NOSONAR
+    nome = models.CharField(max_length=70, null=True, blank=True)  # NOSONAR
+    cpf = models.CharField(max_length=11, null=True, blank=True)  # NOSONAR
     codigo_servidor = models.IntegerField()
 
-    tipo_laudo = models.CharField(max_length=1, null=True, blank=True)# NOSONAR
+    tipo_laudo = models.CharField(
+        max_length=1, null=True, blank=True
+    )  # NOSONAR
     data_cessacao_laudo = models.DateTimeField(null=True, blank=True)
 
     cargo_id = models.IntegerField()
@@ -1088,9 +1094,7 @@ class UsuarioEolServidor(models.Model):
         null=True, blank=True
     )
     cargo_base_id = models.IntegerField()
-    codigo_componente_curricular = models.IntegerField(
-        null=True, blank=True
-    )
+    codigo_componente_curricular = models.IntegerField(null=True, blank=True)
     tipo_escola_cargo_base = models.IntegerField(null=True, blank=True)
     data_atribuicao = models.DateTimeField(null=True, blank=True)
     cargo_base = models.IntegerField()

@@ -109,7 +109,8 @@ Domínios externos **não replicados** no `professores_db`:
 | Domínio externo | Como é referenciado aqui |
 |---|---|
 | DRE | `UnidadeEducacional.codigo_dre` |
-| TipoEscola | `UnidadeEducacional.codigo_tipo_escola` |
+| TipoEscola | `UnidadeEducacional.codigo_tipo_escola`, `ContratoExterno.codigo_tipo_escola` |
+| TipoUnidadeEducacional | `UnidadeEducacional.codigo_tipo_unidade_educacao`, `ContratoExterno.codigo_tipo_ue`, `TurmaAtribuidaDreUe.codigo_tipo_ue`  |
 | EscolaGrade / Grade | `SerieTurmaGrade.codigo_escola_grade` |
 | ComponenteCurricular | `TurmaGradeTerritorioExperiencia.codigo_componente_curricular` |
 | TerritorioSaber | `TurmaGradeTerritorioExperiencia.codigo_territorio_saber` |

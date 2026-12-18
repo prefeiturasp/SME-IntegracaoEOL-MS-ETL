@@ -563,6 +563,8 @@ class RowToContratoExternoTest(TestCase):
             3,
             "PROFESSOR",
             "CONTRATADO",
+            1,
+            2,
         )
         r = _row_to_contrato_externo(row)
         self.assertEqual(r["codigo_contrato"], 800)
@@ -572,6 +574,8 @@ class RowToContratoExternoTest(TestCase):
         self.assertEqual(r["dc_funcao_externo"], "PROFESSOR")
         self.assertEqual(r["dc_tipo_funcionario_externo"], "CONTRATADO")
         self.assertEqual(r["codigo_unidade_educacao"], "000001")
+        self.assertEqual(r["codigo_tipo_ue"], 1)
+        self.assertEqual(r["codigo_tipo_escola"], 2)
 
 
 class RowToAtribuicaoAulaTest(TestCase):
@@ -1469,6 +1473,8 @@ class EtlProfessoresServiceFase2Test(TestCase):
                     3,
                     "PROFESSOR",
                     "CONTRATADO",
+                    1,
+                    2,
                 )
             ]
         ]

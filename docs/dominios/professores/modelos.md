@@ -151,8 +151,9 @@ Modelos atuais de `apps/professores/models.py`.
 
 - **db_table:** `contrato_externo`
 - **Fonte EOL:** `contrato_externo` com `INNER JOIN` em `pessoa` por
-  `cd_pessoa` e em `funcao_funcionario_externo` por
-  `cd_tipo_funcao_funcionario_externo`.
+  `cd_pessoa`, em `funcao_funcionario_externo` por
+  `cd_tipo_funcao_funcionario_externo`, e `INNER JOIN` em
+`v_cadastro_unidade_educacao` e `escola` por `cd_unidade_educacao`.
 
 As descrições vêm de `funcao_externo` e `tipo_funcionario_externo` por
 `LEFT JOIN`, sem excluir contratos quando o catálogo estiver ausente.
@@ -168,6 +169,8 @@ As descrições vêm de `funcao_externo` e `tipo_funcionario_externo` por
 | `codigo_unidade_educacao` | `CharField` | max_length=20 — ID da unidade educacional |
 | `dt_cancelamento` | `DateField` | null=True — data de cancelamento |
 | `codigo_motivo_desligamento` | `IntegerField` | null=True |
+| `codigo_tipo_escola` | `IntegerField` | null=True — tipo de escola obtida em `tp_escola` |
+| `codigo_tipo_ue` | `IntegerField` | null=True — tipo da unidade educacional obtida em `tp_unidade_educacao` |
 
 Índices: `codigo_unidade_educacao`, `dt_cancelamento`.
 

@@ -534,6 +534,8 @@ class ContratoExternoIn:
     cd_funcao_externo: Any
     dc_funcao_externo: Any
     dc_tipo_funcionario_externo: Any
+    tp_unidade_educacao: Any
+    tp_escola: Any
 
     def to_domain(self) -> "ContratoExternoOut":
         """Retorna dados normalizados do contrato externo.
@@ -553,6 +555,8 @@ class ContratoExternoIn:
             codigo_funcao_externo=self.cd_funcao_externo,
             dc_funcao_externo=self.dc_funcao_externo,
             dc_tipo_funcionario_externo=self.dc_tipo_funcionario_externo,
+            codigo_tipo_ue=self.tp_unidade_educacao,
+            codigo_tipo_escola=self.tp_escola,
         )
 
 
@@ -917,9 +921,7 @@ class UsuarioEolServidorIn:
         if isinstance(data_atribuicao, date) and not isinstance(
             data_atribuicao, datetime
         ):
-            data_atribuicao = datetime.combine(
-                data_atribuicao, time.min
-            )
+            data_atribuicao = datetime.combine(data_atribuicao, time.min)
 
         data_cessacao_laudo = self.data_cessacao_laudo
 
@@ -932,16 +934,10 @@ class UsuarioEolServidorIn:
 
         return UsuarioEolServidorOut(
             codigo_rf=(
-                str(self.codigo_rf)
-                if self.codigo_rf is not None
-                else None
+                str(self.codigo_rf) if self.codigo_rf is not None else None
             ),
             nome=self.nome,
-            cpf=(
-                str(self.cpf)
-                if self.cpf is not None
-                else None
-            ),
+            cpf=(str(self.cpf) if self.cpf is not None else None),
             codigo_servidor=self.codigo_servidor,
             tipo_laudo=self.tipo_laudo,
             data_cessacao_laudo=make_aware(data_cessacao_laudo),
