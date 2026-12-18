@@ -28,6 +28,14 @@ class QueryContratosExternosTest(SimpleTestCase):
                     cd_tipo_funcionario_externo INTEGER PRIMARY KEY,
                     dc_tipo_funcionario_externo TEXT
                 );
+                CREATE TABLE v_cadastro_unidade_educacao (
+                    cd_unidade_educacao TEXT PRIMARY KEY,
+                    tp_unidade_educacao INTEGER
+                );
+                CREATE TABLE escola (
+                    cd_escola TEXT PRIMARY KEY,
+                    tp_escola INTEGER
+                );
                 CREATE TABLE pessoa (
                     cd_pessoa INTEGER PRIMARY KEY
                 );
@@ -43,6 +51,10 @@ class QueryContratosExternosTest(SimpleTestCase):
                     (10, 3, 1), (200, 99, 2);
                 INSERT INTO funcao_externo VALUES (3, 'PROFESSOR');
                 INSERT INTO tipo_funcionario_externo VALUES (1, 'CONTRATADO');
+                INSERT INTO v_cadastro_unidade_educacao VALUES
+                    ('000001', 1), ('000002', 2), ('000003', 3);
+                INSERT INTO escola VALUES
+                    ('000001', 10), ('000002', 20), ('000003', 30);
                 INSERT INTO pessoa VALUES (500), (501);
                 INSERT INTO contrato_externo VALUES
                     (1, 500, 10, '000001', NULL, NULL),
@@ -64,7 +76,9 @@ class QueryContratosExternosTest(SimpleTestCase):
                     3,
                     "PROFESSOR",
                     "CONTRATADO",
+                    1,
+                    10,
                 ),
-                (2, 501, 200, "000002", "2020-01-01", 5, 99, None, None),
+                (2, 501, 200, "000002", "2020-01-01", 5, 99, None, None, 2, 20),
             ],
         )
