@@ -22,12 +22,14 @@ preenchidos e vínculos com cargo sem data de fim. Persiste `codigo`,
 | Grupo | Destino | Estratégia | Origem |
 |---|---|---|---|
 | Cargos base | `cargo_base_servidor` | incremental | cargos dos servidores |
-| Contratos externos | `contrato_externo` | incremental | `contrato_externo` + `pessoa` + `funcao_funcionario_externo` |
+| Contratos externos | `contrato_externo` | incremental | `contrato_externo` + `pessoa` + `funcao_funcionario_externo` + `v_cadastro_unidade_educacao` + `escola` |
 
 A query de contratos usa `INNER JOIN` pelo tipo de função e persiste
 `cd_funcao_externo` como `codigo_funcao_externo`, além do tipo original.
 Também usa `INNER JOIN` com `pessoa` por `cd_pessoa`, retornando apenas
 contratos com pessoa correspondente na origem.
+Também usa `INNER JOIN` com `v_cadastro_unidade_educacao` e `escola` para gravar
+`codigo_tipo_ue` (`tp_unidade_educacao`) e `codigo_tipo_escola` (`tp_escola`);
 Não filtra função, cancelamento ou desligamento durante a extração.
 As descrições da função e do tipo de funcionário são obtidas por `LEFT JOIN`
 com `funcao_externo` e `tipo_funcionario_externo`, respectivamente, e gravadas
