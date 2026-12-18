@@ -642,6 +642,8 @@ class EtlProfessoresService:
                     "codigo_unidade_educacao",
                     "dt_cancelamento",
                     "codigo_motivo_desligamento",
+                    "codigo_tipo_escola",
+                    "codigo_tipo_ue",
                 ),
                 unique_fields=("codigo_contrato",),
                 modo_escrita="upsert",
@@ -1354,9 +1356,7 @@ class EtlProfessoresService:
         executar_tabela(
             "professor_escola_ano", self.popular_professores_escola_ano
         )
-        executar_tabela(
-            "usuario_eol_servidor", self.popular_usuarios_eol
-        )
+        executar_tabela("usuario_eol_servidor", self.popular_usuarios_eol)
         self.ultima_fase_concluida = 4
         logger.info("[ETL PROF] Fase 4 concluida.")
 
