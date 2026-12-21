@@ -98,4 +98,16 @@ class Migration(migrations.Migration):
                 fields=["codigo_rf", "ano_atribuicao"], name="idx_aa_rf_ano"
             ),
         ),
+        # Na reversão, exclui as linhas incompatíveis antes de restaurar NOT NULL.
+        migrations.RunSQL(
+            sql=migrations.RunSQL.noop,
+            reverse_sql="""
+                DELETE FROM atribuicao_aula
+                WHERE ano_atribuicao IS NULL
+                   OR codigo_componente_curricular IS NULL
+                   OR codigo_grade IS NULL
+                   OR codigo_unidade_educacao IS NULL
+                   OR dt_atribuicao_aula IS NULL;
+            """,
+        ),
     ]
