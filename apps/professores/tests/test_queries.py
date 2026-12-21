@@ -105,13 +105,17 @@ _CADASTRO_EOL = """
         (1, 10, 'UE', 51, 41, 1, NULL, 2026, '2026-01-30', NULL, NULL, NULL),
         (2, 10, 'UE', 51, 41, 1, NULL, 2026, '2026-01-30', NULL, NULL, NULL),
         (3, 10, 'UE', 51, 41, 1, NULL, 2026, NULL, '2026-03-01', NULL, NULL),
-        (4, 10, 'OUTRA', 51, 41, 1, NULL, 2026, NULL, NULL, NULL, NULL),
-        (5, 20, 'UE', 51, 41, NULL, 30, 2026, NULL, NULL, NULL, NULL),
+        (4, 10, 'OUTRA', 51, 41, 1, NULL, 2026, NULL,
+            '2026-03-01', NULL, NULL),
+        (5, 20, 'UE', 51, 41, NULL, 30, 2026, NULL, '2026-03-01', NULL, NULL),
         (6, 10, 'UE', 51, 42, 1, NULL, 2026, NULL, NULL, NULL, NULL),
-        (7, 10, 'UE', 51, 41, 1, NULL, 2025, NULL, NULL, NULL, NULL),
-        (8, 10, 'UE', 51, 41, 1, NULL, 2026, NULL, NULL, NULL, '2026-03-01'),
-        (9, 10, 'UE', 51, 41, 2, NULL, 2026, NULL, NULL, NULL, NULL),
-        (10, 10, NULL, NULL, NULL, 1, NULL, 2026, NULL, NULL, NULL, NULL);
+        (7, 10, 'UE', 51, 41, 1, NULL, 2025, NULL, '2025-03-01', NULL, NULL),
+        (8, 10, 'UE', 51, 41, 1, NULL, 2026, NULL,
+            '2026-02-01', NULL, '2026-03-01'),
+        (9, 10, 'UE', 51, 41, 2, NULL, 2026, NULL, '2026-03-01', NULL, NULL),
+        (10, 10, NULL, NULL, NULL, 1, NULL, 2026, NULL,
+            '2026-03-01', NULL, NULL),
+        (11, 10, 'UE', 51, 42, 1, NULL, 2026, NULL, '2026-03-01', NULL, NULL);
 """
 
 
@@ -136,7 +140,7 @@ class QueryAtribuicoesAulaTest(SimpleTestCase):
             )
             self.assertCountEqual(
                 [linha["cd_atribuicao_aula"] for linha in resultado],
-                range(1, 11),
+                range(1, 12),
             )
             por_id = {
                 linha["cd_atribuicao_aula"]: linha for linha in resultado
@@ -144,9 +148,9 @@ class QueryAtribuicoesAulaTest(SimpleTestCase):
 
             for campo, ids in (
                 ("cargo_professor", [5]),
-                ("tem_etapa_atribuida", [1, 2, 3, 4, 6, 7, 8, 9, 10]),
+                ("tem_etapa_atribuida", [1, 2, 3, 4, 6, 7, 8, 9, 10, 11]),
                 ("tem_turma_atribuida", [1, 2, 6]),
-                ("tem_turma_disponibilizada", [1, 2, 3]),
+                ("tem_turma_disponibilizada", [3]),
             ):
                 self.assertCountEqual(
                     [

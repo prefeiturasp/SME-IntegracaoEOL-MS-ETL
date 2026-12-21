@@ -990,7 +990,8 @@ SQL_ATRIBUICOES_AULA = f"""
             THEN 1 ELSE 0
         END AS tem_turma_atribuida,
         CASE
-            WHEN cc.dt_cancelamento IS NULL
+            WHEN aa.dt_disponibilizacao_aulas IS NOT NULL
+                AND cc.dt_cancelamento IS NULL
                 AND esc.tp_escola IN (1, 2, 3, 4, 16, 28, 31)
                 AND etapa_grade.cd_etapa_ensino IN (
                     1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 17
