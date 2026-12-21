@@ -102,7 +102,7 @@ from apps.professores.queries import (
 logger = logging.getLogger(__name__)
 
 _QTD_CAMPOS_ATRIBUICAO_AULA_LEGADO = 18
-_QTD_CAMPOS_ATRIBUICAO_AULA_ATUAL = 31
+_QTD_CAMPOS_ATRIBUICAO_AULA = 31
 _QTD_CAMPOS_ATRIBUICAO_EXTERNO_LEGADO = 18
 _QTD_CAMPOS_ATRIBUICAO_EXTERNO_ATUAL = 19
 _QTD_CAMPOS_CARGO_BASE = 8
@@ -155,12 +155,37 @@ def _row_to_contrato_externo(row: tuple) -> dict:
 
 
 def _row_to_atribuicao_aula(row: tuple) -> dict:
+    """Normalize uma linha da extração sobre atribuições de aula.
+
+    Args:
+        row: Valores da atribuição na ordem da projeção do SQL.
+
+    Returns:
+        Dicionário com os campos da atribuição no destino.
+
+    Raises:
+        TypeError: Se a quantidade de valores for incompatível com o DTO.
+        ValueError: Se uma data textual da turma atribuída for inválida.
+    """
     return _atribuicao_aula_in(row).to_domain().to_dict()
 
 
 def _atribuicao_aula_in(row: tuple) -> AtribuicaoAulaIn:
+    """Monte o DTO de entrada a partir da linha retornada pelo EOL.
+
+    Args:
+        row: Valores posicionais da atribuição. O formato legado de
+            18 colunas recebe valores nulos nos campos de abrangência.
+
+    Returns:
+        DTO de entrada preenchido na ordem da projeção.
+
+    Raises:
+        TypeError: Se a quantidade de valores for incompatível com o DTO.
+    """
     if len(row) == _QTD_CAMPOS_ATRIBUICAO_AULA_LEGADO:
-        row = row + (None,) * (_QTD_CAMPOS_ATRIBUICAO_AULA_ATUAL - len(row))
+        faltantes = _QTD_CAMPOS_ATRIBUICAO_AULA - len(row)
+        row = row + (None,) * faltantes
     return AtribuicaoAulaIn(*row)
 
 
@@ -1027,6 +1052,15 @@ class EtlProfessoresService:
                         "semestre",
                         "duracao_turno",
                         "tipo_turno",
+                        "codigo_rf",
+                        "cargo_professor",
+                        "tem_etapa_atribuida",
+                        "tem_turma_atribuida",
+                        "tem_turma_disponibilizada",
+                        "ano_serie_disponibilizada",
+                        "codigo_etapa_ensino_grade",
+                        "data_inicio_atribuicao",
+                        "data_fim_turma",
                     ],
                 )
         return total

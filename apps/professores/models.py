@@ -622,7 +622,7 @@ class ContratoExterno(models.Model):
 
 
 class AtribuicaoAula(models.Model):
-    """Atribuição de aulas ao professor efetivo (servidor concursado)."""
+    """Atribuição de aula a um servidor no EOL."""
 
     id = models.BigAutoField(primary_key=True)
     cargo_base = models.ForeignKey(
@@ -633,6 +633,8 @@ class AtribuicaoAula(models.Model):
     )
     codigo_unidade_educacao = models.CharField(
         max_length=20,
+        null=True,
+        blank=True,
         help_text=_HELP_UE,
     )
     codigo_turma_escola = models.BigIntegerField(
@@ -652,9 +654,13 @@ class AtribuicaoAula(models.Model):
         help_text="Descrição da turma escolar.",
     )
     codigo_grade = models.IntegerField(
+        null=True,
+        blank=True,
         help_text=_HELP_GRADE,
     )
     codigo_componente_curricular = models.IntegerField(
+        null=True,
+        blank=True,
         help_text=_HELP_COMP,
     )
     descricao_componente_curricular = models.CharField(
@@ -669,9 +675,9 @@ class AtribuicaoAula(models.Model):
         help_text="ID de série-grade — ref. domínio pedagógico.",
     )
     ano_escolar = models.CharField(max_length=5, null=True, blank=True)
-    ano_atribuicao = models.IntegerField()
+    ano_atribuicao = models.IntegerField(null=True, blank=True)
     codigo_etapa_ensino = models.IntegerField(null=True, blank=True)
-    dt_atribuicao_aula = models.DateField()
+    dt_atribuicao_aula = models.DateField(null=True, blank=True)
     dt_disponibilizacao_aulas = models.DateField(
         null=True,
         blank=True,
@@ -705,6 +711,19 @@ class AtribuicaoAula(models.Model):
     semestre = models.IntegerField(null=True, blank=True)
     duracao_turno = models.IntegerField(null=True, blank=True)
     tipo_turno = models.IntegerField(null=True, blank=True)
+    codigo_rf = models.CharField(max_length=20, null=True, blank=True)
+    cargo_professor = models.BooleanField(default=True, db_default=True)
+    tem_etapa_atribuida = models.BooleanField(default=False, db_default=False)
+    tem_turma_atribuida = models.BooleanField(default=False, db_default=False)
+    tem_turma_disponibilizada = models.BooleanField(
+        default=False, db_default=False
+    )
+    ano_serie_disponibilizada = models.CharField(
+        max_length=10, null=True, blank=True
+    )
+    codigo_etapa_ensino_grade = models.IntegerField(null=True, blank=True)
+    data_inicio_atribuicao = models.DateTimeField(null=True, blank=True)
+    data_fim_turma = models.DateTimeField(null=True, blank=True)
 
     class Meta:
 
@@ -713,6 +732,9 @@ class AtribuicaoAula(models.Model):
         verbose_name = "atribuição de aula"
         verbose_name_plural = "atribuições de aulas"
         indexes = [
+            models.Index(
+                fields=["codigo_rf", "ano_atribuicao"], name="idx_aa_rf_ano"
+            ),
             models.Index(fields=["codigo_unidade_educacao"], name="idx_aa_ue"),
             models.Index(
                 fields=["codigo_unidade_educacao", "ano_atribuicao"],

@@ -597,9 +597,9 @@ SQL_CONTRATOS_EXTERNOS = """
     INNER JOIN funcao_funcionario_externo ffe
         ON ce.cd_tipo_funcao_funcionario_externo =
            ffe.cd_tipo_funcao_funcionario_externo
-    INNER JOIN v_cadastro_unidade_educacao vcue 
+    INNER JOIN v_cadastro_unidade_educacao vcue
         ON vcue.cd_unidade_educacao = ce.cd_unidade_educacao
-    INNER JOIN escola e 
+    INNER JOIN escola e
         ON e.cd_escola = vcue.cd_unidade_educacao
     LEFT JOIN funcao_externo fe
         ON ffe.cd_funcao_externo = fe.cd_funcao_externo
@@ -972,10 +972,60 @@ SQL_ATRIBUICOES_AULA = f"""
         END AS semestre,
         dtt.qt_hora_duracao AS duracao_turno,
         tt.cd_tipo_turno AS tipo_turno,
-        aa.dt_disponibilizacao_aulas AS dt_disponibilizacao_aulas_origem
+        aa.dt_disponibilizacao_aulas AS dt_disponibilizacao_aulas_origem,
+        sc.cd_registro_funcional AS codigo_rf,
+        CASE WHEN cbs.cd_cargo IN ({_PLACEHOLDERS_CARGO})
+            THEN 1 ELSE 0
+        END AS cargo_professor,
+        CASE
+            WHEN sc.cd_registro_funcional IS NOT NULL
+                AND aa.an_atribuicao IS NOT NULL
+                AND etapa.cd_etapa_ensino IS NOT NULL
+            THEN 1 ELSE 0
+        END AS tem_etapa_atribuida,
+        CASE
+            WHEN serie_grade.cd_serie_ensino IS NOT NULL
+                AND te.cd_tipo_turma IN (1, 3)
+                AND aa.dt_disponibilizacao_aulas IS NULL
+            THEN 1 ELSE 0
+        END AS tem_turma_atribuida,
+        CASE
+            WHEN cc.dt_cancelamento IS NULL
+                AND esc.tp_escola IN (1, 2, 3, 4, 16, 28, 31)
+                AND etapa_grade.cd_etapa_ensino IN (
+                    1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 17
+                )
+                AND EXISTS (
+                    SELECT 1
+                    FROM cargo c
+                    WHERE c.cd_cargo = cbs.cd_cargo
+                )
+                AND EXISTS (
+                    SELECT 1
+                    FROM unidade_administrativa ua
+                    WHERE ua.cd_unidade_administrativa =
+                        ue.cd_unidade_administrativa_referencia
+                        AND ua.tp_unidade_administrativa = 24
+                )
+                AND EXISTS (
+                    SELECT 1
+                    FROM tipo_unidade_educacao tue
+                    WHERE tue.tp_unidade_educacao = dre.tp_unidade_educacao
+                )
+                AND EXISTS (
+                    SELECT 1
+                    FROM tipo_escola tes
+                    WHERE tes.tp_escola = esc.tp_escola
+                )
+            THEN 1 ELSE 0
+        END AS tem_turma_disponibilizada,
+        serie_grade.sg_resumida_serie AS ano_serie_disponibilizada,
+        etapa_grade.cd_etapa_ensino AS codigo_etapa_ensino_grade
     FROM atribuicao_aula aa
-    INNER JOIN v_cargo_base_cotic cbs
+    LEFT JOIN v_cargo_base_cotic cbs
         ON cbs.cd_cargo_base_servidor = aa.cd_cargo_base_servidor
+    LEFT JOIN v_servidor_cotic sc
+        ON sc.cd_servidor = cbs.cd_servidor
     LEFT JOIN serie_turma_grade stg
         ON stg.cd_serie_grade = aa.cd_serie_grade
     LEFT JOIN turma_escola_grade_programa tegp
@@ -1001,7 +1051,28 @@ SQL_ATRIBUICOES_AULA = f"""
     LEFT JOIN duracao_tipo_turno dtt
         ON dtt.cd_tipo_turno = tt.cd_tipo_turno
        AND dtt.cd_duracao = te.cd_duracao
-    WHERE cbs.cd_cargo IN ({_PLACEHOLDERS_CARGO})
+    -- Joins para consultas de turmas de turmas, pela série da grade.
+    LEFT JOIN escola_grade eg
+        ON eg.cd_escola_grade = stg.cd_escola_grade
+    LEFT JOIN grade g
+        ON g.cd_grade = eg.cd_grade
+        AND g.cd_grade = aa.cd_grade
+        AND stg.cd_turma_escola = te.cd_turma_escola
+        AND te.cd_escola = aa.cd_unidade_educacao
+        AND te.an_letivo = aa.an_atribuicao
+        AND sc.cd_registro_funcional IS NOT NULL
+        AND cc.cd_componente_curricular IS NOT NULL
+        AND aa.dt_cancelamento IS NULL
+        AND EXISTS (
+            SELECT 1
+            FROM serie_turma_escola ste
+            WHERE ste.cd_turma_escola = te.cd_turma_escola
+        )
+    LEFT JOIN serie_ensino serie_grade
+        ON serie_grade.cd_serie_ensino = g.cd_serie_ensino
+    LEFT JOIN etapa_ensino etapa_grade
+        ON etapa_grade.cd_etapa_ensino = serie_grade.cd_etapa_ensino
+    WHERE aa.cd_cargo_base_servidor IS NOT NULL
       /*FILTRO_ANO_LETIVO_ATRIBUICAO_AULA*/
 """
 
