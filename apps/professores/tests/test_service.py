@@ -2,6 +2,7 @@
 
 import datetime
 from collections.abc import Iterator
+from dataclasses import astuple, replace
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 from uuid import UUID
@@ -12,11 +13,13 @@ from django.utils import timezone
 
 from apps.core.libs.base_etl_service import PhaseConfig
 from apps.professores.dtos.model_in import (
+    AtribuicaoAulaIn,
     CargoIn,
     FuncionarioSistemaPerfilIn,
     FuncionarioUnidadeEducacionalIn,
 )
 from apps.professores.models import (
+    AtribuicaoAula,
     Cargo,
     CargoConcurso,
     FuncionarioSistemaPerfil,
@@ -1536,52 +1539,106 @@ class EtlProfessoresServiceFase3Test(TestCase):
         resultado = srv.popular_laudos()
         self.assertEqual(resultado, 1)
 
-    @patch(_UPSERT_PATCH, return_value=20)
     @patch(_EOL_PATCH)
-    def test_popular_atribuicoes_aula(
-        self, mock_eol: MagicMock, mock_upsert: MagicMock
-    ) -> None:
-        """Verifica que popular_atribuicoes_aula retorna a contagem correta."""
-        dt = datetime.date(2024, 2, 1)
-        mock_eol.return_value.iter_query.return_value = [
-            [
-                (
-                    9001,
-                    1001,
-                    "000001",
-                    9999,
-                    "1A",
-                    None,
-                    100,
-                    10,
-                    "MATEMATICA",
-                    200,
-                    "1",
-                    2024,
-                    1,
-                    dt,
-                    dt,
-                    dt,
-                    None,
-                    None,
-                    None,
-                    "108600",
-                    "DRE PENHA",
-                    "PE",
-                    "EMEF TESTE",
-                    1,
-                    2,
-                    "Fundamental",
-                    5,
-                    0,
-                    5,
-                    1,
-                )
-            ]
-        ]
-        srv = EtlProfessoresService()
-        resultado = srv.popular_atribuicoes_aula()
-        self.assertEqual(resultado, 20)
+    def test_popular_atribuicoes_aula(self, mock_eol: MagicMock) -> None:
+        """Verifique a atualização por ID, o hash e o recorte anual.
+
+        Args:
+            mock_eol: Serviço de leitura com os lotes controlados do teste.
+        """
+        inicio = datetime.datetime(2026, 2, 1, 7, 30)
+        fim = datetime.datetime(2026, 12, 18, 18)
+        linha = AtribuicaoAulaIn(
+            cd_atribuicao_aula=9001,
+            cd_cargo_base_servidor=1001,
+            cd_unidade_educacao="000001",
+            cd_turma_escola=9999,
+            dc_turma_escola="1A",
+            cd_turma_escola_grade_programa=None,
+            cd_grade=100,
+            cd_componente_curricular=10,
+            dc_componente_curricular="MATEMATICA",
+            cd_serie_grade=200,
+            ano_escolar="1",
+            an_atribuicao=2026,
+            cd_etapa_ensino=1,
+            dt_atribuicao_aula=inicio,
+            dt_inicio_turma=inicio,
+            dt_fim_turma=fim,
+            dt_disponibilizacao_aulas=fim,
+            cd_motivo_disponibilizacao=None,
+            dt_cancelamento=None,
+            codigo_dre="108600",
+            nome_dre="DRE PENHA",
+            abreviacao_dre="PE",
+            nome_unidade_educacional="EMEF TESTE",
+            codigo_tipo_escola=1,
+            codigo_tipo_turma=1,
+            modalidade="Fundamental",
+            codigo_modalidade=5,
+            semestre=0,
+            duracao_turno=5,
+            tipo_turno=1,
+            codigo_rf=" 0012345 ",
+            cargo_professor=False,
+            tem_etapa_atribuida=True,
+            tem_turma_atribuida=True,
+            tem_turma_disponibilizada=True,
+            ano_serie_disponibilizada=" 2ª ",
+            codigo_etapa_ensino_grade=10,
+        )
+        destino = AtribuicaoAula.objects.using("professores_db")
+        anterior = destino.create(
+            id=9000, cargo_base_id=1002, ano_atribuicao=2025
+        )
+        consulta = mock_eol.return_value.iter_query
+        consulta.return_value = [[astuple(linha)]]
+        srv = EtlProfessoresService(anos_letivos=[2026])
+
+        self.assertEqual(srv.popular_atribuicoes_aula(), 1)
+        self.assertIn(
+            "AND aa.an_atribuicao IN (2026)", consulta.call_args.args[0]
+        )
+        self.assertEqual(consulta.call_args.args[1], list(CARGOS_PROFESSOR))
+        nova = destino.get(pk=9001)
+        self.assertEqual(nova.codigo_rf, " 0012345 ")
+        self.assertFalse(nova.cargo_professor)
+        self.assertTrue(nova.tem_etapa_atribuida)
+        self.assertTrue(nova.tem_turma_atribuida)
+        self.assertTrue(nova.tem_turma_disponibilizada)
+        self.assertEqual(nova.dt_atribuicao_aula, inicio.date())
+        self.assertEqual(
+            nova.data_inicio_atribuicao, timezone.make_aware(inicio)
+        )
+        self.assertEqual(nova.data_fim_turma, timezone.make_aware(fim))
+        self.assertEqual(nova.dt_disponibilizacao_aulas, fim.date())
+        self.assertIsNone(nova.dt_disponibilizacao_aulas_origem)
+        self.assertEqual(nova.ano_serie_disponibilizada, "2ª")
+        self.assertEqual(nova.codigo_etapa_ensino_grade, 10)
+        self.assertEqual(srv.popular_atribuicoes_aula(), 0)
+
+        nova_etapa = replace(linha, codigo_etapa_ensino_grade=7)
+        consulta.return_value = [[astuple(nova_etapa)]]
+        self.assertEqual(srv.popular_atribuicoes_aula(), 1)
+        nova.refresh_from_db()
+        self.assertEqual(nova.codigo_etapa_ensino_grade, 7)
+
+        cancelada = replace(
+            linha,
+            dt_cancelamento=inicio,
+            tem_turma_atribuida=False,
+            tem_turma_disponibilizada=False,
+            codigo_etapa_ensino_grade=None,
+        )
+        consulta.return_value = [[astuple(cancelada)]]
+        self.assertEqual(srv.popular_atribuicoes_aula(), 1)
+        nova.refresh_from_db()
+        self.assertTrue(nova.tem_etapa_atribuida)
+        self.assertFalse(nova.tem_turma_atribuida)
+        self.assertFalse(nova.tem_turma_disponibilizada)
+        self.assertIsNone(nova.codigo_etapa_ensino_grade)
+        self.assertIsNone(nova.data_inicio_atribuicao)
+        self.assertEqual(destino.get(pk=anterior.pk).ano_atribuicao, 2025)
 
     @patch(_UPSERT_PATCH, return_value=8)
     @patch(_EOL_PATCH)
@@ -1778,17 +1835,54 @@ class EtlProfessoresServiceFase4Test(TestCase):
         mock_eol.return_value.iter_query.return_value = [
             [
                 (
-                    "0012345", "ANA SILVA", "00123456789", 100,
-                    "R", None, 200, 337, 200, 138, 1, dt,
-                    32, 1, 300, 300, 2, 337, 1, 15, 1, 1,
+                    "0012345",
+                    "ANA SILVA",
+                    "00123456789",
+                    100,
+                    "R",
+                    None,
+                    200,
+                    337,
+                    200,
+                    138,
+                    1,
+                    dt,
+                    32,
+                    1,
+                    300,
+                    300,
+                    2,
+                    337,
+                    1,
+                    15,
+                    1,
+                    1,
                 )
             ],
             [
                 (
-                    None, None, None, 101, None, None,
-                    201, None, 201, None, None, None,
-                    32, None, None, None, None, None,
-                    None, None, None, None,
+                    None,
+                    None,
+                    None,
+                    101,
+                    None,
+                    None,
+                    201,
+                    None,
+                    201,
+                    None,
+                    None,
+                    None,
+                    32,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
                 )
             ],
         ]
@@ -1833,9 +1927,7 @@ class EtlProfessoresServiceFase4Test(TestCase):
         self.assertFalse(registros.exists())
 
     @patch(_EOL_PATCH)
-    def test_popular_usuarios_eol_rollback(
-        self, mock_eol: MagicMock
-    ) -> None:
+    def test_popular_usuarios_eol_rollback(self, mock_eol: MagicMock) -> None:
         """Verifique a preservação dos registros após falha na carga."""
         registros = UsuarioEolServidor.objects.using("professores_db")
 
@@ -1850,10 +1942,28 @@ class EtlProfessoresServiceFase4Test(TestCase):
             """Retorne um lote antes de interromper a leitura."""
             yield [
                 (
-                    "0012345", "ANA SILVA", None, 101,
-                    None, None, 201, None, 201, None,
-                    None, None, 32, None, None, None,
-                    None, None, None, None, None, None,
+                    "0012345",
+                    "ANA SILVA",
+                    None,
+                    101,
+                    None,
+                    None,
+                    201,
+                    None,
+                    201,
+                    None,
+                    None,
+                    None,
+                    32,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
                 )
             ]
             raise RuntimeError("Falha na leitura")
