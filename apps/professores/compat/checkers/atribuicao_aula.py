@@ -109,7 +109,7 @@ class VerificadorAtribuicaoAula(VerificadorBase):
         pks = [r["id"] for r in linhas_origem]
         consulta = (
             AtribuicaoAula.objects.using("professores_db")
-            .filter(pk__in=pks)
+            .filter(pk__in=pks, cargo_professor=True)
             .values(
                 "id",
                 "cargo_base__professor_id",
@@ -171,11 +171,27 @@ class VerificadorTitularServidor(VerificadorBase):
     def buscar_destino(
         self, linhas_origem: list[dict[str, Any]]
     ) -> list[dict[str, Any]]:
-        """Busca titulares no professores_db filtrando dt_disponibilizacao."""
+        """Busque atribuições titulares de cargos de professor no destino.
+
+        Args:
+            linhas_origem: Atribuições titulares do EOL com seus IDs.
+
+        Returns:
+            Vínculos do destino com data efetiva de disponibilização nula,
+            no formato usado na comparação com a origem.
+
+        Raises:
+            KeyError: Se uma linha de origem não contiver o ID.
+            DatabaseError: Se a consulta ao banco de professores falhar.
+        """
         pks = [r["id"] for r in linhas_origem]
         consulta = (
             AtribuicaoAula.objects.using("professores_db")
-            .filter(pk__in=pks, dt_disponibilizacao_aulas__isnull=True)
+            .filter(
+                pk__in=pks,
+                cargo_professor=True,
+                dt_disponibilizacao_aulas__isnull=True,
+            )
             .values(
                 "id",
                 "cargo_base__professor_id",
@@ -232,11 +248,24 @@ class VerificadorPerfilProfServidor(VerificadorBase):
     def buscar_destino(
         self, linhas_origem: list[dict[str, Any]]
     ) -> list[dict[str, Any]]:
-        """Reconstrói pares rf/escola/turma via AtribuicaoAula no destino."""
+        """Reconstrua os vínculos por RF, escola e turma no destino.
+
+        Args:
+            linhas_origem: Vínculos do EOL com os códigos de série da grade.
+
+        Returns:
+            Vínculos de cargos de professor sem cancelamento nas séries
+            consultadas, no formato usado na comparação com a origem.
+
+        Raises:
+            KeyError: Se uma linha não contiver o código da série da grade.
+            DatabaseError: Se a consulta ao banco de professores falhar.
+        """
         serie_grades = list({r["codigo_serie_grade"] for r in linhas_origem})
         consulta = (
             AtribuicaoAula.objects.using("professores_db")
             .filter(
+                cargo_professor=True,
                 dt_cancelamento__isnull=True,
                 codigo_serie_grade__in=serie_grades,
             )

@@ -50,3 +50,15 @@ tabelas incrementais do dominio.
 A carga não é afetada pelo argumento `--anos-letivos`. As atribuições
 de aula consideram o ano corrente da origem, definido por
 `YEAR(GETDATE())`.
+
+## AtribuicaoAula
+
+`atribuicao_aula` é carregada na fase 3 por `popular_atribuicoes_aula`,
+utilizando `upsert` incremental pelo ID da atribuição no EOL, com controle
+por hash de linha.
+
+A carga considera os anos informados em `--anos-letivos`. Sem esse argumento,
+a extração abrange todo o histórico do EOL.
+
+As quatro consultas atendidas pelo modelo são atribuições de aula de
+professores, etapas atribuídas, turmas atribuídas e turmas disponibilizadas.

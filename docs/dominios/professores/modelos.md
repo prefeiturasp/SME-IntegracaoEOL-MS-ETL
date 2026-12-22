@@ -181,25 +181,26 @@ As descrições vêm de `funcao_externo` e `tipo_funcionario_externo` por
 ### AtribuicaoAula
 
 - **db_table:** `atribuicao_aula`
-- **Fonte EOL:** `atribuicao_aula`
+- **Fonte EOL:** `SQL_ATRIBUICOES_AULA`
 
 | Campo | Tipo | Detalhes |
 |---|---|---|
 | `id` | `BigAutoField` | primary_key=True |
 | `cargo_base` | `ForeignKey` | → CargoBaseServidor |
-| `codigo_unidade_educacao` | `CharField` | max_length=20 |
+| `codigo_unidade_educacao` | `CharField` | max_length=20; null=True |
 | `codigo_turma_escola` | `BigIntegerField` | null=True — ID da turma escolar |
 | `codigo_turma_escola_grade_programa` | `BigIntegerField` | null=True — ID da grade/programa da turma |
 | `descricao_turma_escola` | `CharField` | max_length=200; null=True |
-| `codigo_grade` | `IntegerField` | ID da grade (domínio pedagógico) |
-| `codigo_componente_curricular` | `IntegerField` | ID do componente curricular |
+| `codigo_grade` | `IntegerField` | null=True · ID da grade (domínio pedagógico) |
+| `codigo_componente_curricular` | `IntegerField` | null=True · ID do componente curricular |
 | `descricao_componente_curricular` | `CharField` | max_length=200; null=True |
 | `codigo_serie_grade` | `IntegerField` | null=True — ID de série-grade |
 | `ano_escolar` | `CharField` | max_length=5; null=True |
-| `ano_atribuicao` | `IntegerField` | |
+| `ano_atribuicao` | `IntegerField` | null=True |
 | `codigo_etapa_ensino` | `IntegerField` | null=True |
-| `dt_atribuicao_aula` | `DateField` | |
+| `dt_atribuicao_aula` | `DateField` | null=True |
 | `dt_disponibilizacao_aulas` | `DateField` | null=True |
+| `dt_disponibilizacao_aulas_origem` | `DateField` | null=True · data original no EOL |
 | `dt_inicio_turma` | `DateField` | null=True — início da turma |
 | `dt_fim_turma` | `DateField` | null=True — fim da turma |
 | `codigo_motivo_disponibilizacao` | `IntegerField` | null=True |
@@ -215,8 +216,14 @@ As descrições vêm de `funcao_externo` e `tipo_funcionario_externo` por
 | `semestre` | `IntegerField` | null=True — derivada (ver mapeamento) |
 | `duracao_turno` | `IntegerField` | null=True |
 | `tipo_turno` | `IntegerField` | null=True |
+| `codigo_rf` | `CharField` | max_length=20; null=True · RF vindo do EOL |
+| `cargo_professor` | `BooleanField` | Recorte de `CARGOS_PROFESSOR` |
+| `tem_etapa_atribuida`, `tem_turma_atribuida`, `tem_turma_disponibilizada` | `BooleanField` | Indicadores independentes das três leituras |
+| `ano_serie_disponibilizada` | `CharField` | null=True · série vinculada à grade da turma |
+| `codigo_etapa_ensino_grade` | `IntegerField` | null=True · etapa da série vinculada à grade |
+| `data_inicio_atribuicao`, `data_fim_turma` | `DateTimeField` | null=True · datas com horário para turmas atribuídas |
 
-Índices: `codigo_unidade_educacao`, `codigo_turma_escola`, `codigo_componente_curricular`, `ano_atribuicao`, `dt_cancelamento`.
+Índices por escola, turma, componente, ano, cancelamento e `(codigo_rf, ano_atribuicao)`.
 
 > Dados de DRE/UE, modalidade, semestre e turno são **desnormalizados** na
 > atribuição para que a abrangência de turmas do funcionário seja respondida sem

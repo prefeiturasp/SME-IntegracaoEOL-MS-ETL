@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from typing import TYPE_CHECKING, Any
 
-from apps.core.libs.helpers import make_aware
+from apps.core.libs.helpers import make_aware, str_value_or_none, strip_str
 
 if TYPE_CHECKING:
     from apps.professores.dtos.model_out import (
@@ -595,6 +595,19 @@ class AtribuicaoAulaIn:
     duracao_turno: Any
     tipo_turno: Any
     dt_disponibilizacao_aulas_origem: Any = None
+    codigo_rf: Any = None
+    cargo_professor: bool = True
+    tem_etapa_atribuida: bool = False
+    tem_turma_atribuida: bool = False
+    tem_turma_disponibilizada: bool = False
+    ano_serie_disponibilizada: Any = None
+    codigo_etapa_ensino_grade: int | None = None
+
+    @staticmethod
+    def _data_hora(data: date | datetime | str | None) -> datetime | None:
+        if isinstance(data, date) and not isinstance(data, datetime):
+            data = datetime.combine(data, time.min)
+        return make_aware(data)
 
     def to_domain(self) -> "AtribuicaoAulaOut":
         """Retorna dados normalizados da atribuição de aula.
@@ -607,7 +620,11 @@ class AtribuicaoAulaIn:
         return AtribuicaoAulaOut(
             id=self.cd_atribuicao_aula,
             cargo_base_id=self.cd_cargo_base_servidor,
-            codigo_unidade_educacao=str(self.cd_unidade_educacao).strip(),
+            codigo_unidade_educacao=(
+                str(self.cd_unidade_educacao).strip()
+                if self.cd_unidade_educacao is not None
+                else None
+            ),
             codigo_turma_escola=self.cd_turma_escola,
             descricao_turma_escola=self.dc_turma_escola,
             codigo_turma_escola_grade_programa=(
@@ -640,6 +657,25 @@ class AtribuicaoAulaIn:
             semestre=self.semestre,
             duracao_turno=self.duracao_turno,
             tipo_turno=self.tipo_turno,
+            codigo_rf=str_value_or_none(self.codigo_rf),
+            cargo_professor=bool(self.cargo_professor),
+            tem_etapa_atribuida=bool(self.tem_etapa_atribuida),
+            tem_turma_atribuida=bool(self.tem_turma_atribuida),
+            tem_turma_disponibilizada=bool(self.tem_turma_disponibilizada),
+            ano_serie_disponibilizada=strip_str(
+                self.ano_serie_disponibilizada
+            ),
+            codigo_etapa_ensino_grade=self.codigo_etapa_ensino_grade,
+            data_inicio_atribuicao=(
+                self._data_hora(self.dt_atribuicao_aula)
+                if self.tem_turma_atribuida
+                else None
+            ),
+            data_fim_turma=(
+                self._data_hora(self.dt_fim_turma)
+                if self.tem_turma_atribuida
+                else None
+            ),
         )
 
 

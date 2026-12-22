@@ -665,7 +665,7 @@ class AtribuicaoAulaOut:
 
     id: int
     cargo_base_id: int
-    codigo_unidade_educacao: str
+    codigo_unidade_educacao: str | None
     codigo_turma_escola: int | None
     descricao_turma_escola: str | None
     codigo_turma_escola_grade_programa: int | None
@@ -694,6 +694,15 @@ class AtribuicaoAulaOut:
     duracao_turno: int | None
     tipo_turno: int | None
     dt_disponibilizacao_aulas_origem: Any = None
+    codigo_rf: str | None = None
+    cargo_professor: bool = True
+    tem_etapa_atribuida: bool = False
+    tem_turma_atribuida: bool = False
+    tem_turma_disponibilizada: bool = False
+    ano_serie_disponibilizada: str | None = None
+    codigo_etapa_ensino_grade: int | None = None
+    data_inicio_atribuicao: datetime.datetime | None = None
+    data_fim_turma: datetime.datetime | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Retorna dados da atribuição de aula.
@@ -755,6 +764,15 @@ class AtribuicaoAulaOut:
             "semestre": self.semestre,
             "duracao_turno": self.duracao_turno,
             "tipo_turno": self.tipo_turno,
+            "codigo_rf": self.codigo_rf,
+            "cargo_professor": self.cargo_professor,
+            "tem_etapa_atribuida": self.tem_etapa_atribuida,
+            "tem_turma_atribuida": self.tem_turma_atribuida,
+            "tem_turma_disponibilizada": self.tem_turma_disponibilizada,
+            "ano_serie_disponibilizada": self.ano_serie_disponibilizada,
+            "codigo_etapa_ensino_grade": self.codigo_etapa_ensino_grade,
+            "data_inicio_atribuicao": self.data_inicio_atribuicao,
+            "data_fim_turma": self.data_fim_turma,
         }
 
 

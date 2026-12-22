@@ -136,10 +136,62 @@ a data de início da lotação ou de designação da função de atividade.
 Os dados são disponibilizados no `professores_db` para consumo pelo
 MS Professores.
 
+## Etapas e turmas por servidor
+
+`SQL_ATRIBUICOES_AULA` carrega os vínculos por ID de atribuição. Os três
+indicadores podem ser combinados e usam o RF da origem, inclusive para
+cargos ausentes em `cargo_base_servidor`. Para reproduzir o recorte das
+leituras atuais de professores, use `cargo_professor = TRUE`.
+
+### Etapas atribuídas
+
+A série da atribuição define a etapa. O indicador exige RF, ano e etapa
+existente e pode ser verdadeiro mesmo sem turma elegível.
+
+```sql
+SELECT DISTINCT codigo_rf, ano_atribuicao, codigo_etapa_ensino
+FROM atribuicao_aula
+WHERE tem_etapa_atribuida;
+```
+
+### Turmas atribuídas
+
+O indicador exige vínculo pela grade, série da grade, escola e ano letivo,
+componente existente, turma de tipo `1` ou `3` e datas originais de
+cancelamento e disponibilização nulas. Nesse recorte, o fim da atribuição
+recebe o fim da turma. As duas colunas de data e hora preservam os horários
+da origem.
+
+```sql
+SELECT codigo_turma_escola AS codigo_turma,
+       descricao_turma_escola AS nome_turma,
+       ano_atribuicao AS ano_letivo,
+       data_inicio_atribuicao,
+       data_fim_turma AS data_fim_atribuicao,
+       data_fim_turma,
+       ano_atribuicao,
+       btrim(codigo_rf) AS codigo_rf,
+       codigo_componente_curricular AS codigo_disciplina
+FROM atribuicao_aula
+WHERE tem_turma_atribuida;
+```
+
+### Turmas disponibilizadas
+
+O indicador exige atribuição e componente ativos, cargo cadastrado, escola
+e DRE elegíveis, etapa permitida e o mesmo vínculo pela grade. A carga grava
+`ano_serie_disponibilizada` e `codigo_etapa_ensino_grade` a partir da série
+da grade. O MS Professores filtra pelo indicador. O ORM calcula modalidade,
+código de modalidade e semestre no PostgreSQL a partir da etapa, dos tipos
+de escola e turma e do início da turma, com `DISTINCT` sobre os campos de
+saída.
+
 ## Filtro incremental por ano letivo
 
-A carga das atribuições (SME e externas) pode ser restrita a um ano letivo em
-diante, em vez de recarregar todo o histórico. Sem o filtro, a carga é completa.
+A carga das atribuições (SME e externas) pode ser restrita aos anos letivos
+informados. A extração sem filtro percorre todo o histórico da origem.
+O upsert registra alterações das linhas lidas e conserva as demais linhas
+do destino, inclusive em caso de exclusão física na origem.
 Ver [Comando](comando.md).
 
 ## Observações
