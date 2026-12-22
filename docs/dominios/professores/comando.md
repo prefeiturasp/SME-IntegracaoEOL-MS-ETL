@@ -51,21 +51,14 @@ A carga não é afetada pelo argumento `--anos-letivos`. As atribuições
 de aula consideram o ano corrente da origem, definido por
 `YEAR(GETDATE())`.
 
-## Carga unificada de atribuições de aula
+## AtribuicaoAula
 
-Aplique a migration `0036_atribuicao_aula_servidor` no `professores_db`.
-Ela inicializa `cargo_professor` como verdadeiro para as atribuições já
-carregadas. Coordene a implantação de `cargo_professor = TRUE` nas leituras
-atuais do MS Professores antes de ativar a extração ampliada.
+`atribuicao_aula` é carregada na fase 3 por `popular_atribuicoes_aula`,
+utilizando `upsert` incremental pelo ID da atribuição no EOL, com controle
+por hash de linha.
 
-```bash
-python manage.py migrate professores --database=professores_db
-python manage.py etl_professores
-```
+A carga considera os anos informados em `--anos-letivos`. Sem esse argumento,
+a extração abrange todo o histórico do EOL.
 
-Execute a primeira carga do histórico sem `--anos-letivos` e sem
-`--continuar`. Para refazer um banco local que já recebeu a versão
-anterior da `0036`, recrie o esquema antes de aplicar a versão atual e
-execute a carga a partir do EOL. Nas cargas seguintes, `--anos-letivos`
-limita o upsert aos anos informados. As consultas de leitura estão no
-[Mapeamento ETL](mapeamento_etl.md).
+As quatro consultas atendidas pelo modelo são atribuições de aula de
+professores, etapas atribuídas, turmas atribuídas e turmas disponibilizadas.
