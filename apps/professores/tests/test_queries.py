@@ -3,15 +3,20 @@
 import sqlite3
 from contextlib import closing
 from dataclasses import fields
+from unittest.mock import Mock
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 
-from apps.professores.dtos.model_in import AtribuicaoAulaIn
+from apps.professores.dtos.model_in import AtribuicaoAulaIn, ServidorVinculoIn
+from apps.professores.models import ServidorVinculo
 from apps.professores.queries import (
     CARGOS_PROFESSOR,
     SQL_ATRIBUICOES_AULA,
     SQL_CONTRATOS_EXTERNOS,
+    SQL_PESSOAS,
+    SQL_SERVIDOR_VINCULO,
 )
+from apps.professores.services import EtlProfessoresService
 
 _CADASTRO_EOL = """
     CREATE TABLE atribuicao_aula (
@@ -146,6 +151,13 @@ class QueryAtribuicoesAulaTest(SimpleTestCase):
                 linha["cd_atribuicao_aula"]: linha for linha in resultado
             }
 
+            self.assertEqual(por_id[1]["tipo_unidade_atribuicao"], 1)
+            self.assertEqual(por_id[1]["tipo_escola_atribuicao"], 28)
+            self.assertFalse(por_id[4]["unidade_atribuicao_valida"])
+            self.assertFalse(por_id[6]["componente_ativo"])
+            self.assertTrue(por_id[1]["componente_ativo"])
+            self.assertEqual(por_id[1]["data_atribuicao_origem"], "2026-01-30")
+
             for campo, ids in (
                 ("cargo_professor", [5]),
                 ("tem_etapa_atribuida", [1, 2, 3, 4, 6, 7, 8, 9, 10, 11]),
@@ -214,7 +226,11 @@ class QueryContratosExternosTest(SimpleTestCase):
                     tp_escola INTEGER
                 );
                 CREATE TABLE pessoa (
-                    cd_pessoa INTEGER PRIMARY KEY
+                    cd_pessoa INTEGER PRIMARY KEY, cd_cpf_pessoa TEXT,
+                    nm_pessoa TEXT, nm_social TEXT, nm_pai_pessoa TEXT,
+                    nm_mae_pessoa TEXT, dt_nascimento_pessoa TEXT,
+                    nr_rg_pessoa TEXT, nr_titulo_eleitor_pessoa TEXT,
+                    cd_pis_pasep TEXT
                 );
                 CREATE TABLE contrato_externo (
                     cd_contrato_externo INTEGER PRIMARY KEY,
@@ -232,13 +248,16 @@ class QueryContratosExternosTest(SimpleTestCase):
                     ('000001', 1), ('000002', 2), ('000003', 3);
                 INSERT INTO escola VALUES
                     ('000001', 10), ('000002', 20), ('000003', 30);
-                INSERT INTO pessoa VALUES (500), (501);
+                INSERT INTO pessoa (cd_pessoa) VALUES (500), (501), (502);
                 INSERT INTO contrato_externo VALUES
                     (1, 500, 10, '000001', NULL, NULL),
                     (2, 501, 200, '000002', '2020-01-01', 5),
                     (3, 999, 10, '000003', NULL, NULL);
                 """
             )
+            # Inclui quem só tem contrato cancelado e exclui quem não tem.
+            pessoas = banco.execute(SQL_PESSOAS).fetchall()
+            self.assertCountEqual([linha[0] for linha in pessoas], [500, 501])
             contratos = banco.execute(SQL_CONTRATOS_EXTERNOS).fetchall()
         self.assertCountEqual(
             contratos,
@@ -271,3 +290,108 @@ class QueryContratosExternosTest(SimpleTestCase):
                 ),
             ],
         )
+
+
+_CADASTRO_SERVIDORES = """
+    ALTER TABLE v_servidor_cotic ADD COLUMN nm_pessoa TEXT DEFAULT 'Ana';
+    ALTER TABLE v_servidor_cotic ADD COLUMN cd_cpf_pessoa TEXT;
+    ALTER TABLE v_cargo_base_cotic ADD COLUMN dt_posse TEXT;
+    ALTER TABLE v_cargo_base_cotic ADD COLUMN dt_fim_nomeacao TEXT;
+    ALTER TABLE v_cargo_base_cotic ADD COLUMN dt_cancelamento TEXT;
+    INSERT INTO v_cargo_base_cotic
+        (cd_cargo_base_servidor, cd_servidor, cd_cargo, dt_fim_nomeacao)
+        VALUES (30, 1, 999, '2016-01-01');
+    CREATE TABLE lotacao_servidor (
+        cd_cargo_base_servidor INTEGER, cd_unidade_educacao TEXT,
+        dt_inicio TEXT, dt_fim TEXT, dt_cancelamento TEXT
+    );
+    INSERT INTO lotacao_servidor VALUES
+        (10, 'UE', '2020-01-01', NULL, NULL),
+        (30, 'UE', '2012-01-01', '2013-12-31', NULL),
+        (30, 'UE', '2014-01-01', '2015-01-01', '2015-01-02'),
+        (30, 'DRE', '2015-01-02', '2016-01-01', NULL);
+    CREATE TABLE cargo_sobreposto_servidor (
+        cd_cargo_base_servidor INTEGER, cd_cargo INTEGER,
+        cd_unidade_local_servico TEXT, dt_fim_cargo_sobreposto TEXT,
+        cd_cargo_sobreposto_servidor INTEGER, dt_cancelamento TEXT
+    );
+    INSERT INTO cargo_sobreposto_servidor VALUES
+        (30, 3239, 'DRE', NULL, 54, NULL), (30, 3239, 'UE', NULL, 55, NULL);
+    CREATE TABLE funcao_atividade_cargo_servidor (
+        cd_cargo_base_servidor INTEGER, cd_unidade_local_servico TEXT,
+        dt_fim_funcao_atividade TEXT, cd_tipo_funcao INTEGER,
+        dt_designacao TEXT, dt_cancelamento TEXT
+    );
+    INSERT INTO funcao_atividade_cargo_servidor VALUES
+        (30, 'UE', '2015-01-01', 12, '2014-01-01', '2015-01-02'),
+        (30, 'UE', '2015-01-01', 99, '2014-01-01', NULL);
+    CREATE TABLE laudo_medico (
+        cd_cargo_base_servidor INTEGER, cd_laudo_medico INTEGER,
+        cd_tipo_laudo TEXT, dt_inicio TEXT,
+        dt_publicacao_doc_cessacao_laudo TEXT
+    );
+    INSERT INTO laudo_medico VALUES
+        (30, 22, 'R', '2015-01-01', '2016-01-01'), (30, 23, 'D', NULL, NULL);
+"""
+
+
+class ServidorVinculoTest(TestCase):
+    """Valida a consulta do EOL e a substituição atômica no PostgreSQL."""
+
+    databases = ["default", "professores_db"]
+
+    def test_origens_independentes(self) -> None:
+        """Preserva nomeações e múltiplos vínculos sem depender das aulas."""
+        with closing(sqlite3.connect(":memory:")) as banco:
+            banco.executescript(_CADASTRO_EOL + _CADASTRO_SERVIDORES)
+            banco.execute("DROP TABLE atribuicao_aula")
+            banco.create_function("CONCAT", 2, lambda a, b: (a or "") + b)
+            banco.executescript(
+                """
+                INSERT INTO v_cadastro_unidade_educacao VALUES
+                    ('123450', NULL, 'Regional', 'R', 3),
+                    ('123451', NULL, 'Escola', 'E', 1);
+                UPDATE funcao_atividade_cargo_servidor
+                SET cd_unidade_local_servico = '123451'
+                WHERE cd_tipo_funcao = 12;
+            """
+            )
+            sql = SQL_SERVIDOR_VINCULO.replace(
+                "GETDATE()", "CURRENT_TIMESTAMP"
+            ).replace("'20140101'", "'2014-01-01'")
+            cursor = banco.execute(sql)
+            self.assertEqual(
+                [col[0] for col in cursor.description],
+                [campo.name for campo in fields(ServidorVinculoIn)],
+            )
+            linhas = cursor.fetchall()
+
+        eol = Mock()
+        eol.iter_query.return_value = [linhas[:4], linhas[4:]]
+        servico = EtlProfessoresService(eol=eol)
+        for _ in range(2):
+            self.assertEqual(servico.popular_servidores_vinculos(), 13)
+        self.assertEqual(ServidorVinculo.objects.count(), 13)
+        registros = ServidorVinculo.objects.filter(cargo_base_id=30)
+        self.assertCountEqual(
+            registros.filter(origem="cargo_sobreposto").values_list(
+                "cargo_sobreposto_id", flat=True
+            ),
+            [54, 55],
+        )
+        funcao = registros.get(codigo_funcao=12)
+        self.assertTrue(funcao.tem_referencia_tipo_3)
+        self.assertEqual(funcao.tipo_unidade, 1)
+        self.assertFalse(registros.get(codigo_funcao=99).tem_referencia_tipo_3)
+        self.assertEqual(registros.get(codigo_laudo=22).fim.year, 2016)
+        self.assertEqual(
+            registros.get(codigo_funcao=12).cancelamento.year, 2015
+        )
+        self.assertEqual(registros.filter(origem="lotacao").count(), 3)
+        self.assertEqual(
+            ServidorVinculo.objects.get(cargo_base_id=20).origem, "cargo_base"
+        )
+        eol.iter_query.side_effect = RuntimeError("Falha no EOL")
+        with self.assertRaises(RuntimeError):
+            servico.popular_servidores_vinculos()
+        self.assertEqual(ServidorVinculo.objects.count(), 13)
