@@ -1,6 +1,7 @@
 # Domínio Professores
 
-Documentação completa do domínio `apps.professores` com base no código atual.
+O domínio reúne cadastros, vínculos funcionais e atribuições de professores
+e funcionários externos no banco `professores_db`.
 
 ---
 

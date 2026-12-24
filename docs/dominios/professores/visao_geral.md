@@ -40,12 +40,11 @@ vínculos, atribuições e consultas consolidadas.
 - `AtribuicaoAula` — atribuição de aulas ao CargoBaseServidor
 - `AtribuicaoExterno` — atribuição de aulas ao ContratoExterno
 
-### Fase 4 — dependem das Fases 1–3
+### Fase 4 — consultas consolidadas
 - `FuncionarioUnidadeEducacional` — consulta consolidada por unidade educacional
 - `TurmaAtribuidaUe` — turmas sob abrangência de unidade
 - `DisciplinaTurmaAtribuidaUe` — componentes das turmas sob abrangência de unidade
-- `UsuarioEolServidor` — dados pessoais e funcionais dos servidores, 
-incluindo cargos base, cargos sobrepostos, funções de atividade e laudos.
+- `ServidorVinculo` — vínculos atuais e encerrados por nomeação, com laudos.
 
 ## Fluxo
 

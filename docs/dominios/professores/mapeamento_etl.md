@@ -10,7 +10,7 @@ dependencias conceituais.
 | Professores | `professor` | incremental | servidores |
 | Cargos | `cargo` | completa | `cargo` |
 | Cargos de concurso | `cargo_concurso` | completa | `tipo_concurso` + `cargo_concurso` |
-| Pessoas | `pessoa` | incremental | pessoas |
+| Pessoas | `pessoa` | incremental | `pessoa` com registro em `contrato_externo`, inclusive quando todos os contratos foram cancelados |
 
 A consulta `SQL_CARGO_CONCURSO` une as tabelas pelo código do tipo de
 concurso. Seleciona tipos com data de cancelamento e número de processo
@@ -29,15 +29,11 @@ A query de contratos usa `INNER JOIN` pelo tipo de função e persiste
 Também usa `INNER JOIN` com `pessoa` por `cd_pessoa`, retornando apenas
 contratos com pessoa correspondente na origem.
 Também usa `INNER JOIN` com `v_cadastro_unidade_educacao` e `escola` para gravar
-`codigo_tipo_ue` (`tp_unidade_educacao`) e `codigo_tipo_escola` (`tp_escola`);
+`codigo_tipo_ue` (`tp_unidade_educacao`) e `codigo_tipo_escola` (`tp_escola`).
 Não filtra função, cancelamento ou desligamento durante a extração.
 As descrições da função e do tipo de funcionário são obtidas por `LEFT JOIN`
 com `funcao_externo` e `tipo_funcionario_externo`, respectivamente, e gravadas
-em `dc_funcao_externo` e `dc_tipo_funcionario_externo`. Requer também a migration
-`0032_contrato_externo_descricoes` antes da recarga.
-Antes da recarga, aplicar a migration `0031_contrato_externo_codigo_funcao_externo`
-no banco `professores_db`. Registros anteriores ficam com a função nula até
-serem atualizados pela carga.
+em `dc_funcao_externo` e `dc_tipo_funcionario_externo`.
 
 ## Fase 3 — dependem da Fase 2
 
@@ -50,7 +46,7 @@ serem atualizados pela carga.
 | Atribuicoes de aula | `atribuicao_aula` | incremental | atribuicoes de aula |
 | Atribuicoes externas | `atribuicao_externo` | incremental | atribuicoes externas |
 
-## Fase 4 — dependem das Fases 1–3
+## Fase 4 — consultas consolidadas
 
 | Grupo | Destino | Estratégia | Origem |
 |---|---|---|---|
@@ -60,7 +56,23 @@ serem atualizados pela carga.
 | Perfis de sistema por funcionario | `funcionario_sistema_perfil` | incremental | perfis por login no CoreSSO |
 | Turmas por abrangencia de unidade | `turma_atribuida_ue` | completa | turmas associadas ao vinculo de unidade |
 | Componentes por abrangencia de unidade | `disciplina_turma_atribuida_ue` | completa | componentes disponiveis nas turmas abrangidas |
-| Usuários EOL por servidor | `usuario_eol_servidor` | completa | `v_servidor_cotic` + vínculos funcionais, atribuições e laudos |
+| Vínculos por nomeação | `servidor_vinculo` | completa | `v_servidor_cotic`, `v_cargo_base_cotic`, lotações, sobrepostos, funções e laudos |
+
+## Vínculos por nomeação
+
+`SQL_SERVIDOR_VINCULO` mantém uma linha por origem com `UNION ALL`.
+A nomeação permanece disponível mesmo sem unidade ou aula. A consulta
+preserva todas as lotações para distinguir um servidor sem lotação de um
+servidor que tem apenas lotações encerradas. Inclui sobrepostos vigentes,
+funções abertas ou encerradas desde 2014 e todos os laudos da nomeação.
+Para funções, a consulta procura uma unidade de tipo 3 pelo código formado
+pelos cinco primeiros caracteres da unidade de serviço seguidos de zero.
+A verificação de existência preserva uma linha por função.
+
+A consulta de aulas preserva a data original, a situação do componente e
+os tipos de escola e unidade da atribuição. A escola da turma pode ser
+diferente. A associação pelo identificador da nomeação ocorre na leitura
+pelo MS Professores e dispensa dependências entre as duas cargas.
 
 ## Vínculos funcionais por funcionário
 
@@ -107,34 +119,6 @@ de valores previamente armazenados em cache. A carga deve manter uma escolha
 estável para que o microsserviço entregue respostas previsíveis, ainda que
 casos de empate possam divergir da escolha observada em uma execução específica
 do legado.
-
-## Usuários EOL por servidor
-
-A tabela `usuario_eol_servidor` consolida os dados pessoais e funcionais
-dos servidores para consultas por código do servidor.
-
-A consulta `SQL_USUARIOS_EOL` reúne informações das seguintes fontes:
-
-- `v_servidor_cotic`
-- `v_cargo_base_cotic`
-- `lotacao_servidor`
-- `cargo_sobreposto_servidor`
-- `funcao_atividade_cargo_servidor`
-- `v_cadastro_unidade_educacao`
-- `escola`
-- `atribuicao_aula`
-- `laudo_medico`
-
-A extração preserva os critérios de vigência dos vínculos funcionais,
-os cargos base sem término de nomeação e sem cancelamento, as
-atribuições não canceladas do ano corrente e o último laudo por cargo
-sem publicação de cessação.
-
-A data de atribuição considera a atribuição de aula e, na sua ausência,
-a data de início da lotação ou de designação da função de atividade.
-
-Os dados são disponibilizados no `professores_db` para consumo pelo
-MS Professores.
 
 ## Etapas e turmas por servidor
 

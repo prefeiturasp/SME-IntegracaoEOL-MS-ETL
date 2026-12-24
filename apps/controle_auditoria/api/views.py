@@ -13,7 +13,12 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views import View
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import (
+    OpenApiExample,
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+)
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
@@ -30,6 +35,7 @@ from apps.controle_auditoria.api.serializers import (
 )
 from apps.controle_auditoria.libs.celery_app import aplicacao_celery
 from apps.controle_auditoria.libs.dominios import (
+    DOMINIOS_COM_FASES,
     DOMINIOS_VALIDOS,
     FASES_COM_ANOS_LETIVOS,
     FASES_POR_DOMINIO,
@@ -59,28 +65,27 @@ _MAX_SEM_HEARTBEAT_MINUTOS = int(
 
 
 def _descricao_execucao_dominio() -> str:
-    """Monta descrição do contrato de execução para o Swagger."""
+    """Descreve a execução e os filtros de cada domínio.
+
+    Returns:
+        Descrição da operação no esquema OpenAPI.
+    """
     linhas = [
-        "Agenda ou executa imediatamente a sincronização de um domínio ETL. "
-        "Se `executar_em` for informado, a task é agendada para aquela "
-        "data/hora (ISO 8601). Caso contrário, executa imediatamente via "
-        "Celery.",
-        "",
-        "Use `anos_letivos` para restringir cargas por ano.",
-        "",
-        "Domínios e fases:",
+        "Enfileira a carga do domínio para execução imediata ou agendada.",
+        "Use `anos_letivos` para restringir as tabelas sinalizadas abaixo. "
+        "As demais tabelas mantêm a carga completa.",
     ]
-
     for dominio, fases in FASES_POR_DOMINIO.items():
-        fases_ano = set(FASES_COM_ANOS_LETIVOS.get(dominio, ()))
-        linhas.append(f"- `{dominio}`")
-        linhas.append("  - fases:")
+        fases_ano = FASES_COM_ANOS_LETIVOS.get(dominio, ())
+        linhas.extend(["", f"**{dominio}**", ""])
+        if dominio in DOMINIOS_COM_FASES:
+            linhas.append("Use `fases` para selecionar uma ou mais cargas.")
+        else:
+            linhas.append("Execução sem seleção de fases. Omita `fases`.")
+        linhas.append("")
         for fase in fases:
-            marcador = (
-                " - aceita filtro por ano letivo" if fase in fases_ano else ""
-            )
-            linhas.append(f"    - `{fase}`{marcador}")
-
+            marcador = " (aceita filtro por ano)" if fase in fases_ano else ""
+            linhas.append(f"- `{fase}`{marcador}")
     return "\n".join(linhas)
 
 
@@ -816,6 +821,27 @@ class ExecutarDominioView(APIView):
     @extend_schema(
         summary="Disparar execução de domínio",
         description=_descricao_execucao_dominio(),
+        parameters=[
+            OpenApiParameter(
+                "dominio",
+                str,
+                OpenApiParameter.PATH,
+                enum=DOMINIOS_VALIDOS,
+                description="Domínio a processar.",
+            )
+        ],
+        examples=[
+            OpenApiExample(
+                "Carga completa",
+                value={"continuar": False},
+                request_only=True,
+            ),
+            OpenApiExample(
+                "Carga por ano letivo",
+                value={"anos_letivos": [2025, 2026]},
+                request_only=True,
+            ),
+        ],
         request={
             "application/json": {
                 "type": "object",
@@ -850,8 +876,9 @@ class ExecutarDominioView(APIView):
                         "x-nullable": True,
                         "default": None,
                         "description": (
-                            "Opcional. Lista de nomes de fases a executar. "
-                            "Quando omitido, todas as fases são executadas. "
+                            "Seleção disponível apenas para "
+                            + " e ".join(sorted(DOMINIOS_COM_FASES))
+                            + ". Omita para executar todas as fases."
                         ),
                     },
                     "anos_letivos": {
@@ -869,14 +896,34 @@ class ExecutarDominioView(APIView):
             }
         },
         responses={
-            202: {
-                "type": "object",
-                "properties": {"task_id": {"type": "string"}},
-            }
+            202: OpenApiResponse(
+                response={
+                    "type": "object",
+                    "required": ["task_id"],
+                    "properties": {"task_id": {"type": "string"}},
+                },
+                description="Carga enfileirada. Guarde o identificador.",
+            ),
+            400: OpenApiResponse(
+                response={
+                    "type": "object",
+                    "properties": {"erro": {"type": "string"}},
+                },
+                description="Domínio, filtros ou agendamento inválidos.",
+            ),
+            403: OpenApiResponse(description="Acesso não autorizado."),
         },
     )
     def post(self, request: Request, dominio: str) -> Response:
-        """POST sem data agenda em execução imediata (delay)."""
+        """Solicita a execução de uma carga.
+
+        Args:
+            request: Parâmetros de execução e agendamento.
+            dominio: Nome do domínio a processar.
+
+        Returns:
+            Identificador da tarefa ou mensagem de validação.
+        """
         continuar = request.data.get("continuar", False)
         executar_em = request.data.get("executar_em")
         # Prioridade: 0 = mais urgente, 9 = menos urgente (padrão: 5)
