@@ -29,10 +29,10 @@ from apps.controle_auditoria.libs.repositorio_auditoria import (
     RepositorioAuditoriaPostgres,
 )
 from apps.core.libs.base_etl_command import montar_parametros_execucao
-from apps.professores.services import (
+from apps.professores.services import EtlProfessoresService
+from apps.professores.services.fases import (
     _ORDEM_TABELAS,
     _TABELAS_FULL_REFRESH,
-    EtlProfessoresService,
 )
 
 # Tabelas que usam estratégia upsert incremental (hash por linha).

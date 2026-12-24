@@ -38,10 +38,8 @@ from apps.professores.queries import (
     SQL_FUNCIONARIOS_VINCULOS_FUNCIONAIS,
     SQL_TURMAS_ATRIBUIDAS_UE,
 )
-from apps.professores.services import (
-    EtlProfessoresService,
-    _full_refresh,
-    _params_cargo,
+from apps.professores.services import EtlProfessoresService
+from apps.professores.services.conversores import (
     _row_to_atribuicao_aula,
     _row_to_atribuicao_externo,
     _row_to_cargo_base,
@@ -58,6 +56,11 @@ from apps.professores.services import (
     _row_to_lotacao,
     _row_to_pessoa,
     _row_to_professor,
+)
+from apps.professores.services.execucao import iterar_lotes
+from apps.professores.services.fases import _params_cargo
+from apps.professores.services.persistencia import (
+    _full_refresh,
     _upsert_incremental,
 )
 
@@ -976,8 +979,10 @@ class UpsertIncrementalTest(TestCase):
 
     databases = ["default", "professores_db"]
 
-    @patch("apps.professores.services.EtlAuditoriaLinha.objects.bulk_create")
-    @patch("apps.professores.services.Professor.objects")
+    @patch(
+        "apps.controle_auditoria.models.EtlAuditoriaLinha.objects.bulk_create"
+    )
+    @patch("apps.professores.models.Professor.objects")
     def test_remove_chave_primaria_dos_campos_de_update(
         self,
         mock_manager: MagicMock,
@@ -1011,8 +1016,10 @@ class UpsertIncrementalTest(TestCase):
         )
         mock_hash_bulk_create.assert_called_once()
 
-    @patch("apps.professores.services.EtlAuditoriaLinha.objects.bulk_create")
-    @patch("apps.professores.services.FuncionarioUnidadeEducacional.objects")
+    @patch(
+        "apps.controle_auditoria.models.EtlAuditoriaLinha.objects.bulk_create"
+    )
+    @patch("apps.professores.models.FuncionarioUnidadeEducacional.objects")
     def test_usa_chave_natural_composta_para_funcionario(
         self,
         mock_manager: MagicMock,
@@ -1274,9 +1281,13 @@ class UpsertIncrementalTest(TestCase):
         self.assertEqual(kwargs["unique_fields"], campos_chave)
 
 
-_EOL_PATCH = "apps.professores.services.EOLService"
-_UPSERT_PATCH = "apps.professores.services._upsert_incremental"
-_FULL_REFRESH_PATCH = "apps.professores.services._full_refresh_por_lote"
+_EOL_PATCH = "apps.professores.services.etl_professores_service.EOLService"
+_UPSERT_PATCH = (
+    "apps.professores.services.etl_professores_service._upsert_incremental"
+)
+_FULL_REFRESH_PATCH = (
+    "apps.professores.services.etl_professores_service._full_refresh_por_lote"
+)
 
 
 class EtlProfessoresServiceFase1Test(TestCase):
@@ -1901,13 +1912,12 @@ class EtlProfessoresServiceExecutarTest(TestCase):
 
     def test_iter_lotes_aplica_offset_e_callback(self) -> None:
         """Verifica lotes ignorados e callback na iteracao rastreada."""
-        srv = self._make_service_com_populares_mockados()
         original = MagicMock(return_value=iter([["lote-1"], ["lote-2"]]))
         lotes: list[tuple[str, int]] = []
         contador = [1]
 
         resultado = list(
-            srv._iter_lotes(
+            iterar_lotes(
                 "select 1",
                 None,
                 original,
@@ -1964,7 +1974,9 @@ class SincronizarAdministradoresSgpTest(TestCase):
 
     databases = ["default", "professores_db"]
 
-    @patch("apps.professores.services.RepositorioCoreSSO")
+    @patch(
+        "apps.professores.services.etl_professores_service.RepositorioCoreSSO"
+    )
     def test_sincroniza_administradores_com_sucesso(
         self, mock_repo_class: MagicMock
     ) -> None:
@@ -1992,7 +2004,9 @@ class SincronizarAdministradoresSgpTest(TestCase):
             ).exists()
         )
 
-    @patch("apps.professores.services.RepositorioCoreSSO")
+    @patch(
+        "apps.professores.services.etl_professores_service.RepositorioCoreSSO"
+    )
     def test_deleta_registros_antigos_antes_de_sincronizar(
         self, mock_repo_class: MagicMock
     ) -> None:
@@ -2020,7 +2034,9 @@ class SincronizarAdministradoresSgpTest(TestCase):
             AdministradorEscola.objects.filter(rf_login="NEW_RF").exists()
         )
 
-    @patch("apps.professores.services.RepositorioCoreSSO")
+    @patch(
+        "apps.professores.services.etl_professores_service.RepositorioCoreSSO"
+    )
     def test_erro_quando_falha_conexao_coresso(
         self, mock_repo_class: MagicMock
     ) -> None:
@@ -2039,10 +2055,12 @@ class SincronizarAdministradoresSgpTest(TestCase):
         self.assertEqual(total, 0)
 
     @patch(
-        "apps.professores.services._full_refresh",
+        "apps.professores.services.etl_professores_service._full_refresh",
         side_effect=Exception("DB Error"),
     )
-    @patch("apps.professores.services.RepositorioCoreSSO")
+    @patch(
+        "apps.professores.services.etl_professores_service.RepositorioCoreSSO"
+    )
     def test_rollback_quando_erro_no_bulk_create(
         self, mock_repo_class: MagicMock, mock_full_refresh: MagicMock
     ) -> None:
