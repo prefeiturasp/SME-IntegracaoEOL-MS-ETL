@@ -21,7 +21,7 @@ A ordem abaixo preserva as dependencias entre os grupos de dados do dominio.
 12. `atribuicao_aula`
 13. `atribuicao_externo`
 
-## Fase 4 — dependem das Fases 1–3
+## Fase 4 — consultas consolidadas
 14. `funcionario_unidade_educacional`
 15. `funcionario_cargo`
 16. `funcionario_vinculo_funcional`
@@ -31,7 +31,7 @@ A ordem abaixo preserva as dependencias entre os grupos de dados do dominio.
 20. `turma_atribuida_ue`
 21. `disciplina_turma_atribuida_ue`
 22. `professor_escola_ano`
-23. `usuario_eol_servidor`
+23. `servidor_vinculo`
 
 ## Diagrama
 
@@ -70,8 +70,7 @@ representa a visao de turmas que nasce do vinculo com a unidade educacional.
 Os componentes das turmas abrangidas tambem sao consolidados na fase final,
 depois que a relacao entre funcionario e turma esta definida.
 
-## UsuarioEolServidor
+## ServidorVinculo
 
-Os dados pessoais e funcionais dos servidores são consolidados na fase
-final, preservando os vínculos de cargo base, cargo sobreposto, funções
-de atividade, atribuições e informações de laudo retornados pela origem.
+A fase 4 consolida as origens funcionais por nomeação. As atribuições
+são carregadas separadamente na fase 3 e associadas na consulta.

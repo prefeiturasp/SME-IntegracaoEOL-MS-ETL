@@ -11,7 +11,7 @@ Arquivo: `apps/professores/management/commands/etl_professores.py`
   hashes de auditoria por linha. Útil em recargas amplas em que a auditoria por
   linha não é necessária.
 
-## Comportamento real
+## Execução e acompanhamento
 
 1. lê checkpoint se `--continuar`
 2. decide `fase_inicial`
@@ -42,14 +42,20 @@ python manage.py etl_professores --anos-letivos 2025 2026
 `upsert` incremental e registra leitura, escrita e checkpoint como as demais
 tabelas incrementais do dominio.
 
-## UsuarioEolServidor
+## ServidorVinculo
 
-`usuario_eol_servidor` é carregada na fase final por
-`popular_usuarios_eol`, utilizando `full_refresh` em transação atômica.
+A fase 4 recarrega todos os vínculos diretamente do EOL. A opção
+`--anos-letivos` não restringe essa extração.
 
-A carga não é afetada pelo argumento `--anos-letivos`. As atribuições
-de aula consideram o ano corrente da origem, definido por
-`YEAR(GETDATE())`.
+Para carregar o histórico completo das aulas, execute o comando sem
+`--anos-letivos`. Pela API, envie `POST /api/v1/dominios/professores/executar/`
+com `{}`. O domínio não aceita seleção de fases.
+
+## Resumo de funcionários externos
+
+Para incluir quem possui apenas contratos cancelados, atualize a carga de
+`pessoa` na fase 1 antes da carga de `contrato_externo` na fase 2.
+O resumo por CPF considera as duas tabelas.
 
 ## AtribuicaoAula
 
@@ -60,5 +66,5 @@ por hash de linha.
 A carga considera os anos informados em `--anos-letivos`. Sem esse argumento,
 a extração abrange todo o histórico do EOL.
 
-As quatro consultas atendidas pelo modelo são atribuições de aula de
-professores, etapas atribuídas, turmas atribuídas e turmas disponibilizadas.
+Além das consultas de professores, etapas e turmas, a tabela fornece as
+aulas das nomeações consultadas pelo MS Professores.
