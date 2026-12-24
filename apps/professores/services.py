@@ -36,8 +36,8 @@ from apps.professores.dtos.model_in import (
     PessoaIn,
     ProfessorEscolaAnoIn,
     ProfessorIn,
+    ServidorVinculoIn,
     TurmaAtribuidaUeIn,
-    UsuarioEolServidorIn,
 )
 from apps.professores.dtos.model_out import (
     AtribuicaoAulaOut,
@@ -68,8 +68,8 @@ from apps.professores.models import (
     Pessoa,
     Professor,
     ProfessorEscolaAno,
+    ServidorVinculo,
     TurmaAtribuidaUe,
-    UsuarioEolServidor,
 )
 from apps.professores.queries import (
     CARGOS_PROFESSOR,
@@ -95,8 +95,8 @@ from apps.professores.queries import (
     SQL_PESSOAS,
     SQL_PROFESSORES,
     SQL_PROFESSORES_ESCOLA_ANO,
+    SQL_SERVIDOR_VINCULO,
     SQL_TURMAS_ATRIBUIDAS_UE,
-    SQL_USUARIOS_EOL,
 )
 
 logger = logging.getLogger(__name__)
@@ -513,7 +513,7 @@ _TABELAS_FULL_REFRESH: frozenset[str] = frozenset(
         "turma_atribuida_ue",
         "disciplina_turma_atribuida_ue",
         "administrador_escola",
-        "usuario_eol_servidor",
+        "servidor_vinculo",
     }
 )
 
@@ -540,7 +540,7 @@ _ORDEM_TABELAS: tuple[str, ...] = (
     "turma_atribuida_ue",
     "disciplina_turma_atribuida_ue",
     "professor_escola_ano",
-    "usuario_eol_servidor",
+    "servidor_vinculo",
 )
 
 
@@ -794,12 +794,12 @@ class EtlProfessoresService:
                 modo_escrita="full_refresh",
             ),
             PhaseConfig(
-                nome="usuario_eol_servidor",
-                sql=SQL_USUARIOS_EOL,
-                table_name="usuario_eol_servidor",
+                nome="servidor_vinculo",
+                sql=SQL_SERVIDOR_VINCULO,
+                table_name="servidor_vinculo",
                 source_table="v_servidor_cotic",
-                model_class=UsuarioEolServidor,
-                dto_in=UsuarioEolServidorIn,
+                model_class=ServidorVinculo,
+                dto_in=ServidorVinculoIn,
                 pk_field="id",
                 update_fields=(),
                 unique_fields=(),
@@ -1059,6 +1059,11 @@ class EtlProfessoresService:
                         "tem_turma_disponibilizada",
                         "ano_serie_disponibilizada",
                         "codigo_etapa_ensino_grade",
+                        "tipo_escola_atribuicao",
+                        "tipo_unidade_atribuicao",
+                        "unidade_atribuicao_valida",
+                        "componente_ativo",
+                        "data_atribuicao_origem",
                         "data_inicio_atribuicao",
                         "data_fim_turma",
                     ],
@@ -1298,10 +1303,14 @@ class EtlProfessoresService:
             logger.exception("Erro ao sincronizar administradores SGP")
             return 0
 
-    def popular_usuarios_eol(self) -> int:
-        """Popula a tabela de usuários do EOL."""
+    def popular_servidores_vinculos(self) -> int:
+        """Substitui os vínculos em uma transação independente das aulas.
+
+        Returns:
+            Quantidade de linhas gravadas no banco de professores.
+        """
         with transaction.atomic(using="professores_db"):
-            return self._popular_config("usuario_eol_servidor")
+            return self._popular_config("servidor_vinculo")
 
     def _fase_1(
         self,
@@ -1390,7 +1399,7 @@ class EtlProfessoresService:
         executar_tabela(
             "professor_escola_ano", self.popular_professores_escola_ano
         )
-        executar_tabela("usuario_eol_servidor", self.popular_usuarios_eol)
+        executar_tabela("servidor_vinculo", self.popular_servidores_vinculos)
         self.ultima_fase_concluida = 4
         logger.info("[ETL PROF] Fase 4 concluida.")
 
