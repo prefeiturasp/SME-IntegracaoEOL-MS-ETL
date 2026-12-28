@@ -1,13 +1,62 @@
 """Recarga de tabelas e gravação incremental por lote."""
 
 import hashlib
+import json
 import os
 from collections.abc import Iterator
+from datetime import datetime
+from tempfile import TemporaryFile
 from typing import Any
 
+from django.db import transaction
 from django.db.models import Q
 
 from apps.controle_auditoria.models import EtlAuditoriaLinha
+
+
+def _substituir_vinculos(
+    model_class: Any,
+    lotes: Iterator[list[Any]],
+) -> int:
+    """Prepara os lotes antes de substituir os vínculos em uma transação.
+
+    Args:
+        model_class: Modelo dos vínculos de servidor.
+        lotes: Lotes convertidos da origem.
+
+    Returns:
+        Quantidade de vínculos gravados.
+    """
+    campos = [
+        f.attname
+        for f in model_class._meta.concrete_fields
+        if not f.primary_key
+    ]
+    with TemporaryFile(mode="w+t", encoding="utf-8") as arquivo:
+        for lote in lotes:
+            linhas = [
+                [getattr(obj, campo) for campo in campos] for obj in lote
+            ]
+            arquivo.write(
+                json.dumps(
+                    linhas,
+                    default=datetime.isoformat,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+            arquivo.write("\n")
+
+        arquivo.seek(0)
+        preparados = (
+            [
+                model_class(**dict(zip(campos, linha, strict=True)))
+                for linha in json.loads(bloco)
+            ]
+            for bloco in arquivo
+        )
+        with transaction.atomic(using="professores_db"):
+            return _full_refresh_por_lote(model_class, preparados)
 
 
 def _full_refresh_por_lote(

@@ -4,9 +4,14 @@ import json
 from typing import Any, cast
 
 from celery import Task
+from celery.exceptions import Ignore
 from django.core.management import call_command
 
 from apps.controle_auditoria.libs.celery_app import aplicacao_celery
+from apps.controle_auditoria.libs.controle_tarefas import (
+    MAX_RETRIES,
+    EntregaObsoletaError,
+)
 from apps.controle_auditoria.libs.dominios import validar_parametros_dominio
 from apps.controle_auditoria.libs.repositorio_auditoria import (
     RepositorioAuditoriaPostgres,
@@ -45,7 +50,9 @@ def _montar_argumentos(
     return args
 
 
-@aplicacao_celery.task(name="etl.executar_dominio", bind=True, max_retries=5)
+@aplicacao_celery.task(
+    name="etl.executar_dominio", bind=True, max_retries=MAX_RETRIES
+)
 def executar_dominio_task(
     self: Task,
     dominio: str,
@@ -93,6 +100,8 @@ def executar_dominio_task(
         total_linhas_processadas = max(token_depois - token_antes, 0)
         return f"ok:{total_linhas_processadas}"
 
+    except EntregaObsoletaError as erro:
+        raise Ignore(str(erro)) from erro
     except Exception as erro:
         kwargs_retry: dict[str, Any] = {
             "dominio": dominio,

@@ -1,9 +1,9 @@
 """Views DRF para controle e auditoria de execuções ETL."""
 
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.core.exceptions import ValidationError
 from django.db import connections, transaction
@@ -34,6 +34,12 @@ from apps.controle_auditoria.api.serializers import (
     HealthStatusSerializer,
 )
 from apps.controle_auditoria.libs.celery_app import aplicacao_celery
+from apps.controle_auditoria.libs.controle_tarefas import (
+    liberar_reserva,
+    reservar_retomada,
+    retomada_pendente,
+    retries_esgotados,
+)
 from apps.controle_auditoria.libs.dominios import (
     DOMINIOS_COM_FASES,
     DOMINIOS_VALIDOS,
@@ -60,7 +66,7 @@ _LIMITE_RECOVERY = 25
 _MAX_TENTATIVAS_RECOVERY = 3
 _STATUS_EM_EXECUCAO = frozenset({"em_execucao", "em_andamento"})
 _MAX_SEM_HEARTBEAT_MINUTOS = int(
-    os.getenv("ETL_RECOVERY_MAX_SEM_HEARTBEAT_MINUTOS", "30")
+    os.getenv("ETL_RECOVERY_MAX_SEM_HEARTBEAT_MINUTOS", "180")
 )
 
 
@@ -92,10 +98,10 @@ def _descricao_execucao_dominio() -> str:
 def _qs_ultima_execucao_por_dominio() -> QuerySet:
     """Retorna queryset com a última execução de cada domínio."""
     return EtlExecucao.objects.filter(
-        iniciado_em=Subquery(
+        pk=Subquery(
             EtlExecucao.objects.filter(dominio=OuterRef("dominio"))
-            .order_by("-iniciado_em")
-            .values("iniciado_em")[:1]
+            .order_by("-iniciado_em", "-pk")
+            .values("pk")[:1]
         )
     ).order_by("dominio")
 
@@ -241,19 +247,6 @@ def _id_origem_reprocessamento(execucao: EtlExecucao) -> str:
     return str(disparo.get("execucao_origem") or execucao.id_execucao)
 
 
-def _contar_reprocessamentos(id_origem: str) -> int:
-    """Conta quantas execuções já foram disparadas pelo recovery."""
-    total: int = EtlExecucao.objects.filter(
-        parametros__disparo__origem__in=(
-            "recovery",
-            "reprocessar-erros",
-            "retomar",
-        ),
-        parametros__disparo__execucao_origem=id_origem,
-    ).count()
-    return total
-
-
 def _task_id_execucao(execucao: EtlExecucao) -> str:
     """Retorna o task_id Celery registrado na execução."""
     disparo = _parametros_disparo(execucao)
@@ -307,7 +300,10 @@ def _ids_tasks_celery_vivas() -> tuple[set[str], bool]:
     except Exception:
         return set(), False
 
-    if all(payload is None for payload in payloads):
+    if not payloads[0] or any(
+        not payload or payload.keys() != payloads[0].keys()
+        for payload in payloads
+    ):
         return set(), False
 
     ids: set[str] = set()
@@ -327,11 +323,14 @@ def _ultimo_heartbeat_execucao(execucao: EtlExecucao) -> Any:
     return progresso or execucao.iniciado_em
 
 
-def _heartbeat_expirado(heartbeat: Any, limite_minutos: int) -> bool:
+def _heartbeat_expirado(
+    heartbeat: datetime | None, limite_minutos: int
+) -> bool:
     """Indica se a execução está sem progresso além do limite permitido."""
     if limite_minutos <= 0 or not heartbeat:
         return False
-    return bool(timezone.now() - heartbeat > timedelta(minutes=limite_minutos))
+    agora: datetime = timezone.now()
+    return agora - heartbeat > timedelta(minutes=limite_minutos)
 
 
 def _novo_task_id() -> str:
@@ -339,12 +338,28 @@ def _novo_task_id() -> str:
     return str(uuid4())
 
 
+class PublicacaoRetomadaError(Exception):
+    """Indica falha no envio da retomada ao broker."""
+
+
 def _agendar_retomada_execucoes(
     qs: QuerySet,
-    max_tentativas: int,
+    max_tentativas: int | None,
     origem: str,
 ) -> tuple[int, list[dict[str, Any]]]:
-    """Agenda execuções com ``continuar=true`` a partir de um queryset."""
+    """Agenda retomadas a partir do último checkpoint.
+
+    Args:
+        qs: Execuções selecionadas.
+        max_tentativas: Limite por origem ou None para o pedido individual.
+        origem: Ação que solicitou a retomada.
+
+    Returns:
+        Total publicado e situação de cada pedido.
+
+    Raises:
+        PublicacaoRetomadaError: Se o envio ao broker falhar.
+    """
     itens = []
     prioridade = 3
     limite = _LIMITE_RECOVERY
@@ -352,21 +367,6 @@ def _agendar_retomada_execucoes(
     for execucao in qs.order_by("-iniciado_em")[:limite]:
         parametros_execucao = _parametros_execucao(execucao)
         id_origem = _id_origem_reprocessamento(execucao)
-        tentativas = _contar_reprocessamentos(id_origem)
-
-        if tentativas >= max_tentativas:
-            itens.append(
-                {
-                    "dominio": execucao.dominio,
-                    "id_execucao": str(execucao.id_execucao),
-                    "status": "ignorado",
-                    "motivo": "limite_tentativas",
-                    "tentativas": tentativas,
-                    "max_tentativas": max_tentativas,
-                }
-            )
-            continue
-
         fases = _normalizar_lista(parametros_execucao.get("fases"), str)
         anos_letivos = _normalizar_lista(
             parametros_execucao.get("anos_letivos"), int
@@ -389,6 +389,23 @@ def _agendar_retomada_execucoes(
             continue
 
         task_id = _novo_task_id()
+        tentativas, motivo = reservar_retomada(
+            execucao, id_origem, max_tentativas, task_id
+        )
+
+        if motivo:
+            itens.append(
+                {
+                    "dominio": execucao.dominio,
+                    "id_execucao": str(execucao.id_execucao),
+                    "status": "ignorado",
+                    "motivo": motivo,
+                    "tentativas": tentativas,
+                    "max_tentativas": max_tentativas,
+                }
+            )
+            continue
+
         kwargs_task: dict[str, Any] = {
             "dominio": execucao.dominio,
             "continuar": True,
@@ -407,11 +424,15 @@ def _agendar_retomada_execucoes(
         if anos_letivos:
             kwargs_task["anos_letivos"] = anos_letivos
 
-        resultado = executar_dominio_task.apply_async(
-            kwargs=kwargs_task,
-            priority=prioridade,
-            task_id=task_id,
-        )
+        try:
+            resultado = executar_dominio_task.apply_async(
+                kwargs=kwargs_task,
+                priority=prioridade,
+                task_id=task_id,
+            )
+        except Exception as exc:
+            liberar_reserva(execucao, task_id)
+            raise PublicacaoRetomadaError from exc
         itens.append(
             {
                 "dominio": execucao.dominio,
@@ -608,9 +629,21 @@ class LimparOrfasView(APIView):
         description=(
             "Marca como `interrompido` execuções que continuam em "
             "`em_execucao`, mas não aparecem como tasks vivas no Celery "
-            "em `active`, `reserved` ou `scheduled`."
+            "em `active`, `reserved` ou `scheduled`. Tarefas vivas sem "
+            "progresso recebem apenas um alerta."
         ),
+        request={
+            "type": "object",
+            "properties": {
+                "max_sem_heartbeat_minutos": {
+                    "type": "integer",
+                    "default": _MAX_SEM_HEARTBEAT_MINUTOS,
+                    "description": "Tempo sem progresso para emitir o alerta.",
+                }
+            },
+        },
         responses={
+            503: OpenApiResponse(description="Inspeção incompleta do Celery."),
             200: {
                 "type": "object",
                 "properties": {
@@ -620,7 +653,7 @@ class LimparOrfasView(APIView):
                     "total_preservado": {"type": "integer"},
                     "itens": {"type": "array", "items": {"type": "object"}},
                 },
-            }
+            },
         },
     )
     def post(self, request: Request) -> Response:
@@ -656,50 +689,43 @@ class LimparOrfasView(APIView):
             task_id = _task_id_execucao(execucao)
             heartbeat = _ultimo_heartbeat_execucao(execucao)
             if task_id and task_id in task_ids_vivos:
-                if _heartbeat_expirado(heartbeat, limite_sem_heartbeat):
-                    motivo = "task_celery_viva_sem_heartbeat"
-                else:
-                    itens.append(
-                        {
-                            "dominio": execucao.dominio,
-                            "id_execucao": str(execucao.id_execucao),
-                            "heartbeat": (
-                                heartbeat.isoformat() if heartbeat else None
-                            ),
-                            "task_id": task_id,
-                            "status": "preservado",
-                            "motivo": "task_celery_viva",
-                        }
-                    )
-                    continue
-            else:
-                motivo = "task_celery_ausente" if task_id else "sem_task_id"
-
-            agora = timezone.now()
-            detalhe_erro = (
-                "task Celery viva sem atualização de progresso dentro do "
-                "limite configurado."
-                if motivo == "task_celery_viva_sem_heartbeat"
-                else (
-                    "task Celery não encontrada em active, reserved ou "
-                    "scheduled."
+                expirado = _heartbeat_expirado(heartbeat, limite_sem_heartbeat)
+                itens.append(
+                    {
+                        "dominio": execucao.dominio,
+                        "id_execucao": str(execucao.id_execucao),
+                        "heartbeat": heartbeat.isoformat(),
+                        "task_id": task_id,
+                        "status": "preservado",
+                        "motivo": (
+                            "task_celery_viva_sem_heartbeat"
+                            if expirado
+                            else "task_celery_viva"
+                        ),
+                    }
                 )
-            )
-            atualizado = EtlExecucao.objects.filter(
-                id_execucao=execucao.id_execucao,
-                situacao__in=_STATUS_EM_EXECUCAO,
-            ).update(
-                situacao="interrompido",
-                finalizado_em=agora,
-                mensagem_erro=(
-                    f"Execução interrompida automaticamente: {detalhe_erro}"
-                ),
-            )
-            if not atualizado:
                 continue
-            checkpoint_liberado = repositorio.marcar_checkpoint_interrompido(
-                execucao.dominio
-            )
+
+            motivo = "task_celery_ausente" if task_id else "sem_task_id"
+            with transaction.atomic():
+                atualizado = EtlExecucao.objects.filter(
+                    id_execucao=execucao.id_execucao,
+                    situacao__in=_STATUS_EM_EXECUCAO,
+                ).update(
+                    situacao="interrompido",
+                    finalizado_em=timezone.now(),
+                    mensagem_erro=(
+                        "Execução interrompida automaticamente: task Celery "
+                        "não encontrada em active, reserved ou scheduled."
+                    ),
+                )
+                if not atualizado:
+                    continue
+                checkpoint_liberado = (
+                    repositorio.marcar_checkpoint_interrompido(
+                        execucao.dominio, execucao.id_execucao
+                    )
+                )
             itens.append(
                 {
                     "dominio": execucao.dominio,
@@ -787,6 +813,60 @@ class ReprocessarErrosView(APIView):
             },
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+@extend_schema(tags=["Execuções"])
+class RetomarExecucaoView(APIView):
+    """Retomada manual de uma execução específica do painel."""
+
+    @extend_schema(
+        operation_id="retomar_execucao_por_id",
+        summary="Retomar uma carga após esgotar os retries",
+        description=(
+            "Retoma a última execução com erro do domínio pelo checkpoint, "
+            "preservando fases e anos letivos. Requer chave de API."
+        ),
+        request=None,
+        responses={
+            202: {
+                "type": "object",
+                "properties": {"task_id": {"type": "string"}},
+            },
+            403: OpenApiResponse(description="Chave de API inválida."),
+            404: OpenApiResponse(description="Execução não encontrada."),
+            409: OpenApiResponse(
+                description="Execução inelegível ou com retomada pendente."
+            ),
+            503: OpenApiResponse(description="Falha ao enfileirar a tarefa."),
+        },
+    )
+    def post(self, request: Request, id_execucao: UUID) -> Response:
+        """Solicita a retomada da execução selecionada.
+
+        Args:
+            request: Solicitação autenticada.
+            id_execucao: Identificador exibido no card.
+
+        Returns:
+            Identificador da tarefa ou motivo da recusa.
+        """
+        qs = EtlExecucao.objects.filter(id_execucao=id_execucao)
+        if not qs.exists():
+            return Response({"erro": "Execução não encontrada."}, status=404)
+        try:
+            total, itens = _agendar_retomada_execucoes(
+                qs, None, "retomar-manual"
+            )
+        except PublicacaoRetomadaError:
+            return Response(
+                {"erro": "Não foi possível enfileirar a retomada."},
+                status=503,
+            )
+        if not total:
+            return Response(
+                {"erro": "Execução indisponível para retomada."}, status=409
+            )
+        return Response({"task_id": itens[0]["task_id"]}, status=202)
 
 
 @extend_schema(tags=["Execuções"])
@@ -1177,6 +1257,10 @@ class DashboardView(View):
             exec_obj.total_processado = checkpoints.get(exec_obj.dominio, 0)
             progresso = progresso_map.get(str(exec_obj.id_execucao), [])
             _enriquecer_execucao(exec_obj, progresso, agora)
+            exec_obj.retomada_pendente = retomada_pendente(exec_obj)
+            exec_obj.pode_retomar = (
+                retries_esgotados(exec_obj) and not exec_obj.retomada_pendente
+            )
 
         qs_filtrado = _aplicar_filtros_execucao(
             qs=EtlExecucao.objects.all(),

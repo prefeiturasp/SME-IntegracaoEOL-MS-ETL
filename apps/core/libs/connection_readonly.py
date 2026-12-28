@@ -4,20 +4,20 @@ import logging
 import os
 import time
 from collections.abc import Iterator
-from typing import Any, cast
+from typing import Any
 
 from django.conf import settings
 from django.db import connections
 
 logger = logging.getLogger(__name__)
 
-# Configurações padrão (podem ser sobrescritas por variáveis de ambiente específicas)
+# Valores padrão das variáveis de ambiente.
 _DEFAULT_CHUNK_SIZE = int(os.getenv("EOL_CHUNK_SIZE", "10000"))
 _DEFAULT_LOTE_MAXIMO = int(os.getenv("EOL_LOTE_MAXIMO", "0"))
 _MAX_RETRY_CONEXAO = int(os.getenv("EOL_MAX_RETRY_CONEXAO", "3"))
 _BACKOFF_MAX_SEGUNDOS = int(os.getenv("EOL_BACKOFF_MAX_SEGUNDOS", "30"))
 
-# Marcas de erro de conexão TCP recuperável com reconexão (ex: 10054).
+# Erros que exigem o descarte da conexão.
 _MARCAS_ERRO_CONEXAO = (
     "08s01",
     "10054",
@@ -25,6 +25,7 @@ _MARCAS_ERRO_CONEXAO = (
     "connection reset",
     "tcp provider",
     "server closed the connection",
+    "connection is busy with results for another command",
 )
 
 WRITE_COMMANDS = {"insert", "update", "delete", "merge", "create", "drop"}
@@ -43,7 +44,7 @@ def _eh_tabela_inexistente(exc: Exception) -> bool:
 
 
 class ConexaoSomenteLeituraError(Exception):
-    """Erro disparado quando alguma operacao de escrita em banco de dados legado."""
+    """Indica tentativa de escrita no banco legado."""
 
     pass
 
@@ -58,7 +59,10 @@ class ReadOnlySQLServerConnectionFactory:
         lote_maximo: int | None = None,
     ) -> None:
         """Inicializa validando se o banco existe no settings.DATABASES."""
-        if db_alias not in settings.DATABASES or not settings.DATABASES[db_alias]:
+        if (
+            db_alias not in settings.DATABASES
+            or not settings.DATABASES[db_alias]
+        ):
             raise ValueError(
                 f"Banco '{db_alias}' nao configurado em settings.DATABASES"
             )
@@ -70,49 +74,75 @@ class ReadOnlySQLServerConnectionFactory:
         """Retorna uma conexao utilizando o alias configurado."""
         return connections[self.db_alias]
 
+    def _descartar_conexao_invalida(self, exc: Exception) -> bool:
+        """Fecha a conexão quando o erro exige reconexão.
+
+        Args:
+            exc: Erro recebido durante a leitura.
+
+        Returns:
+            True se a conexão foi descartada.
+        """
+        if not _eh_erro_conexao(exc):
+            return False
+        connections[self.db_alias].close()
+        return True
+
     def executar_consulta(
         self,
         sql: str,
         parametros: list | dict | None = None,
         chunk_size: int | None = None,
     ) -> list[tuple[Any, ...]]:
-        """Executa uma consulta e retorna lista de tuplas com resultados.
+        """Lê o resultado completo da consulta em lotes.
 
-        Usa fetchmany em vez de fetchall para evitar que a conexão TCP
-        seja resetada pelo SQL Server durante transferências longas.
+        Args:
+            sql: Consulta de leitura.
+            parametros: Valores dos parâmetros da consulta.
+            chunk_size: Quantidade de registros por lote.
+
+        Returns:
+            Registros na ordem da consulta.
+
+        Raises:
+            Exception: Se a execução ou a leitura da consulta falhar.
         """
-        parametros = parametros or {}
         chunk_size = chunk_size or self.chunk_size
 
         try:
             with self.obter_conexao().cursor() as cursor:
                 if parametros:
-                    params_tuple = (
+                    valores = (
                         tuple(parametros)
                         if isinstance(parametros, list)
                         else parametros
                     )
-                    cursor.execute(sql, params_tuple)
+                    cursor.execute(sql, valores)
                 else:
                     cursor.execute(sql)
 
                 rows: list[tuple[Any, ...]] = []
-                while True:
-                    lote = cursor.fetchmany(chunk_size)
-                    if not lote:
-                        break
+                while lote := cursor.fetchmany(chunk_size):
                     rows.extend(lote)
                     logger.info(
-                        "[%s] fetch: %d registros carregados", self.db_alias, len(rows)
+                        "[%s] fetch: %d registros carregados",
+                        self.db_alias,
+                        len(rows),
                     )
-                return cast(list[tuple[Any, ...]], rows)
+                return rows
 
         except Exception as exc:
-            erro_str = str(exc).lower()
-            if "no such table" in erro_str or "invalid object name" in erro_str:
-                logger.warning("[%s] Tabela não encontrada na origem: %s", self.db_alias, exc)
+            self._descartar_conexao_invalida(exc)
+            if _eh_tabela_inexistente(exc):
+                logger.warning(
+                    "[%s] Tabela não encontrada na origem: %s",
+                    self.db_alias,
+                    exc,
+                )
             else:
-                logger.exception("[%s] Erro ao executar consulta", self.db_alias)
+                logger.exception(
+                    "[%s] Erro ao executar consulta", self.db_alias
+                )
             raise
 
     def iter_consulta(
@@ -126,17 +156,28 @@ class ReadOnlySQLServerConnectionFactory:
         Permite que o chamador processe cada lote imediatamente, sem
         acumular todos os resultados em memória antes de começar o ETL.
 
-        Quedas transitórias de conexão (ex: TCP 10054) disparam reconexão
-        com backoff e a consulta é refeita do início; como a escrita no
-        destino é idempotente (upsert), não há duplicação de dados.
+        Args:
+            sql: Consulta de leitura.
+            parametros: Valores dos parâmetros da consulta.
+            chunk_size: Quantidade de registros por lote.
+
+        Yields:
+            Lotes de registros na ordem da consulta.
+
+        Raises:
+            Exception: Se a leitura falhar após entregar dados, se a falha
+                não for transitória ou se as tentativas se esgotarem.
         """
         parametros = parametros or {}
         chunk_size = chunk_size or self.chunk_size
 
         tentativa = 0
+        entregou_lote = False
         while True:
             try:
-                yield from self._gerar_lotes(sql, parametros, chunk_size)
+                for lote in self._gerar_lotes(sql, parametros, chunk_size):
+                    entregou_lote = True
+                    yield lote
                 return
             except Exception as exc:
                 if _eh_tabela_inexistente(exc):
@@ -147,8 +188,11 @@ class ReadOnlySQLServerConnectionFactory:
                         exc,
                     )
                     raise
-                excedeu_tentativas = tentativa >= _MAX_RETRY_CONEXAO
-                if not _eh_erro_conexao(exc) or excedeu_tentativas:
+                if (
+                    not self._descartar_conexao_invalida(exc)
+                    or entregou_lote
+                    or tentativa >= _MAX_RETRY_CONEXAO
+                ):
                     logger.exception(
                         "[%s] Erro ao executar consulta iterativa",
                         self.db_alias,
@@ -165,7 +209,6 @@ class ReadOnlySQLServerConnectionFactory:
                     _MAX_RETRY_CONEXAO,
                     espera,
                 )
-                connections[self.db_alias].close()
                 time.sleep(espera)
 
     def _gerar_lotes(

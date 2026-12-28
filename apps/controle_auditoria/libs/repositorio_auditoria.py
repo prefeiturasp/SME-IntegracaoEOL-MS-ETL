@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from django.db import transaction
 from django.utils import timezone
 
+from apps.controle_auditoria.libs.controle_tarefas import validar_entrega
 from apps.controle_auditoria.models import (
     EtlCheckpointDominio,
     EtlExecucao,
@@ -18,10 +19,25 @@ from apps.controle_auditoria.models import (
 class RepositorioAuditoriaPostgres:
     """Persiste estado de execucao e checkpoint por dominio."""
 
+    @transaction.atomic
     def iniciar_execucao(
         self, dominio: str, parametros: dict[str, object] | None = None
     ) -> UUID:
-        """Cria registro de execucao em andamento."""
+        """Registra a execução após validar a entrega do Celery.
+
+        Args:
+            dominio: Domínio da carga.
+            parametros: Opções de execução e metadados da tarefa.
+
+        Returns:
+            Identificador da execução iniciada.
+
+        Raises:
+            EntregaObsoletaError: Se a mensagem já foi processada.
+        """
+        disparo = (parametros or {}).get("disparo")
+        if isinstance(disparo, dict):
+            validar_entrega(dominio, disparo)
         id_execucao = uuid4()
         EtlExecucao.objects.create(
             id_execucao=id_execucao,
@@ -221,16 +237,22 @@ class RepositorioAuditoriaPostgres:
             checkpoint.ultimo_sucesso_em = timezone.now()
         checkpoint.save()
 
-    def marcar_checkpoint_interrompido(self, dominio: str) -> bool:
+    def marcar_checkpoint_interrompido(
+        self, dominio: str, id_execucao: UUID
+    ) -> bool:
         """Marca o checkpoint como interrompido preservando fase e token.
 
-        Usado pela limpeza de órfãs: a execução morreu sem passar pelo
-        tratamento de erro, então o checkpoint ficou preso em
-        ``em_execucao`` e o ``--continuar`` não conseguia retomar.
+        Args:
+            dominio: Domínio da carga interrompida.
+            id_execucao: Execução à qual o checkpoint deve pertencer.
+
+        Returns:
+            True se o checkpoint da execução foi atualizado.
         """
         atualizados: int = EtlCheckpointDominio.objects.filter(
             dominio=dominio.lower(),
-            ultima_situacao__in=("em_execucao", "em_andamento"),
+            ultimo_id_execucao=id_execucao,
+            ultima_situacao__in=("em_execucao", "em_andamento", "parcial"),
         ).update(ultima_situacao="interrompido")
         return atualizados > 0
 

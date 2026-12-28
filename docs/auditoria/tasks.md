@@ -46,7 +46,20 @@ max_retries=5
 **Em exceção (retry):**
 
 - Chama `self.retry(exc=erro, countdown=60, kwargs={..., "continuar": True})`.
-- Máximo de 5 tentativas. Após esgotar, a task falha definitivamente.
+- Cada tarefa admite uma execução inicial e até cinco retries com o mesmo
+  `celery_task_id`. Cada tentativa iniciada gera um registro de auditoria.
+- Uma mensagem repetida, já concluída ou substituída por uma carga mais
+  recente é descartada sem gerar outro retry.
+
+O worker usa `worker_prefetch_multiplier=1`. O broker pode reenviar mensagens
+sem confirmação após `CELERY_VISIBILITY_TIMEOUT` (3.600 segundos por padrão).
+O worker confirma `etl.executar_dominio` antes de iniciar a carga, por isso
+esse prazo não limita a duração da execução.
+
+A leitura em lotes descarta a conexão SQL Server após falha de comunicação
+ou resultados pendentes no driver ODBC. Só repete a consulta localmente
+se ainda não entregou nenhum lote. Depois disso, propaga a falha para
+a retomada por checkpoint.
 - `continuar=True` garante retomada da fase seguinte no checkpoint.
 
 **Observação sobre `token_parada`:**
@@ -114,11 +127,18 @@ O script `scripts/recuperar_etl.sh` implementa o fluxo recomendado de recovery:
 7. Mantém apenas as que estão em `interrompido`.
 8. Reaproveita `fases` e `anos_letivos` gravados em `parametros.execucao`.
 9. Força `continuar=true`.
-10. Conta tentativas anteriores com base em `parametros.disparo.execucao_origem`.
+10. Conta tarefas distintas por `execucao_origem`, agrupando os retries do Celery.
 11. Agenda uma nova `etl.executar_dominio` quando o limite não foi atingido.
 
-Execuções em `erro` não entram no fluxo automático; elas ficam para retry do
-Celery ou para o endpoint manual `POST /api/v1/execucoes/reprocessar-erros/`.
+Antes da publicação, o serviço reserva a retomada por domínio. A reserva
+bloqueia pedidos repetidos até o início da tarefa ou até expirar o prazo de
+`ETL_RESERVA_RETOMADA_SEGUNDOS` (21.600 segundos por padrão). Esse prazo
+é independente do broker. Se a publicação falhar, a reserva é liberada.
+O worker verifica se a retomada ainda corresponde à última falha e à reserva
+mais recente.
+
+Execuções em `erro` ficam fora do recovery automático. Consulte as opções
+de [retomada individual e reprocessamento em lote](api.md).
 
 O script adiciona timeout e retry HTTP ao acionamento dos endpoints, mas não
 executa ETL diretamente.
