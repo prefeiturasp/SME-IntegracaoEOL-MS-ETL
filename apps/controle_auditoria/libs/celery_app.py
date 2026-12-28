@@ -24,7 +24,6 @@ def create_celery_app() -> Celery:
         broker_connection_max_retries=10,
         task_queue_max_priority=9,
         task_default_priority=5,
-        broker_transport_options={"priority_steps": list(range(10))},
     )
 
     return app
