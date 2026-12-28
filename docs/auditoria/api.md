@@ -110,6 +110,32 @@ Retorna `404` se o UUID não existir.
 
 ---
 
+### `DELETE execucoes/<id_execucao>/`
+
+Cancela uma execução em `em_execucao` ou `em_andamento`. Quando existe
+`celery_task_id`, a API solicita ao Celery a revogação da tarefa e a
+interrupção do processo que a executa. A resposta indica o envio do comando.
+A interrupção é assíncrona e não desfaz lotes já gravados.
+
+```json
+{
+  "cancelado": "db2bf2ca-b550-4318-a8b0-5915530671c6",
+  "celery": {"task_id": "36102597-f3e0-4bd5-ad16-a5a18d37e920", "revogacao_solicitada": true},
+  "checkpoint_cancelado": true
+}
+```
+
+- Sem identificador da tarefa, a API registra o cancelamento sem enviar
+  comando ao Celery. Nesse caso, `task_id` é nulo e `revogacao_solicitada`
+  é falso. Processos iniciados fora do Celery podem continuar em execução.
+- O checkpoint só é cancelado se ainda pertencer à execução informada.
+  A recuperação automática ignora execuções canceladas.
+- A API retorna `404` para execução inexistente, `409` para execução já
+  finalizada e `503` se o envio ao Celery falhar. Nesse último caso, o
+  pedido não altera a auditoria nem o checkpoint e pode ser repetido.
+
+---
+
 ### `POST execucoes/limpar-orfas/`
 
 Marca como `interrompido` execuções que continuam em `em_execucao` ou
