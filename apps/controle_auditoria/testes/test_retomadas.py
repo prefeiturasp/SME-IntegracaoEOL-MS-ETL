@@ -76,6 +76,12 @@ class RetomadaManualTest(TestCase):
         publicar.return_value.id = "nova-task"
         painel = self.client.get("/dashboard/")
         self.assertContains(painel, self.url)
+        self.assertContains(
+            painel,
+            "<output>Tentativas automáticas esgotadas</output>",
+            count=2,
+            html=True,
+        )
         self.assertNotContains(painel, "teste-local")
         self.assertEqual(self.client.post(self.url).status_code, 403)
         resposta = self.client.post(self.url, **_CHAVE)
@@ -89,7 +95,11 @@ class RetomadaManualTest(TestCase):
         publicar.assert_called_once()
         painel = self.client.get("/dashboard/")
         self.assertNotContains(painel, self.url)
-        self.assertContains(painel, "Retomada na fila")
+        self.assertContains(
+            painel,
+            '<output class="resume-action">Retomada na fila</output>',
+            html=True,
+        )
 
     @patch(_PUBLICAR)
     def test_recusa_retry_pendente_ou_falha_anterior(

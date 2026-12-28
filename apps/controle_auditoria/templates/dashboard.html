@@ -467,7 +467,7 @@
         {% endif %}
         {% if exec.pode_retomar %}
         <div class="resume-action">
-          <span role="status">Tentativas automáticas esgotadas</span>
+          <output>Tentativas automáticas esgotadas</output>
           <button type="button" class="btn btn-sm btn-outline-light px-3"
                   data-resume="{% url 'retomar-execucao' exec.id_execucao %}"
                   data-domain="{{ exec.dominio }}" aria-haspopup="dialog">
@@ -475,7 +475,7 @@
           </button>
         </div>
         {% elif exec.retomada_pendente %}
-        <div class="resume-action" role="status">Retomada na fila</div>
+        <output class="resume-action">Retomada na fila</output>
         {% endif %}
       </div>
     </div>
@@ -730,7 +730,7 @@
         mode: "same-origin",
       });
       if (response.status === 202) {
-        selectedButton.parentElement.querySelector('[role="status"]').textContent = "Retomada na fila";
+        selectedButton.parentElement.querySelector("output").textContent = "Retomada na fila";
         selectedButton.remove();
         dialog.close();
       } else if (response.status === 403) {
