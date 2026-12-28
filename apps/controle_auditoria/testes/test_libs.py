@@ -16,7 +16,7 @@ from apps.controle_auditoria.libs.tasks import (
     executar_dominio_task,
     verificar_saude,
 )
-from apps.controle_auditoria.models import EtlCheckpointDominio
+from apps.controle_auditoria.models import EtlCheckpointDominio, EtlExecucao
 
 
 class RepositorioAuditoriaTestCase(TestCase):
@@ -53,6 +53,26 @@ class RepositorioAuditoriaTestCase(TestCase):
             tabela_destino="console.saida_validacao_institucional",
             linhas_escritas=10,
             modo_escrita="validacao",
+        )
+
+    def test_cancelamento_preservado_apos_atualizacao_tardia(self) -> None:
+        """Impede que o worker sobrescreva um cancelamento já registrado."""
+        ident = self.repositorio.iniciar_execucao("professores")
+        self.repositorio.finalizar_execucao(ident, "cancelado")
+        self.repositorio.atualizar_checkpoint_dominio(
+            dominio="professores",
+            ultimo_id_execucao=ident,
+            ultima_pagina=1,
+            token_parada="100",
+            indice_sincronizacao="professor",
+            ultima_situacao="erro",
+            sucesso=False,
+        )
+        self.repositorio.finalizar_execucao(ident, "erro")
+        execucao = EtlExecucao.objects.get(id_execucao=ident)
+        self.assertEqual(execucao.situacao, "cancelado")
+        self.assertIsNone(
+            self.repositorio.obter_checkpoint_dominio("professores")
         )
 
     def test_deve_criar_checkpoint_no_primeiro_upsert(self) -> None:
