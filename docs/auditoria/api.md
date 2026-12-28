@@ -17,6 +17,7 @@ Registradas em `apps/controle_auditoria/api/urls.py` e incluídas via `config/ur
 | `GET` | `execucoes/` | `ExecucoesView` | sim | 50 execuções mais recentes |
 | `POST` | `execucoes/limpar-orfas/` | `LimparOrfasView` | sim | Marca execuções órfãs como interrompidas |
 | `POST` | `execucoes/reprocessar-erros/` | `ReprocessarErrosView` | sim | Reprocessa manualmente últimas execuções com erro |
+| `POST` | `execucoes/{id_execucao}/retomar/` | `RetomarExecucaoView` | sim | Retoma uma carga após o último retry |
 | `POST` | `execucoes/retomar/` | `RetomarInterrompidasView` | sim | Retoma últimas execuções interrompidas |
 | `GET` | `execucoes/<id_execucao>/` | `ExecucaoDetalheView` | sim | Detalhe com tabelas lidas e escritas |
 | `GET` | `execucoes/tabelas-lidas/` | `ExecucoesTabelaLidaView` | sim | 50 registros de leitura mais recentes |
@@ -126,16 +127,35 @@ Critério:
 - se o estado dos workers Celery não puder ser consultado, retorna `503` e não
   altera nenhuma execução.
 
-O body é vazio:
+O corpo aceita `{}` ou o parâmetro opcional `max_sem_heartbeat_minutos`.
+O padrão vem de `ETL_RECOVERY_MAX_SEM_HEARTBEAT_MINUTOS` (180 minutos).
+Uma tarefa viva sem progresso além desse prazo recebe o motivo
+`task_celery_viva_sem_heartbeat` e continua em execução. O valor zero desativa
+o alerta. Se as três consultas retornarem conjuntos diferentes de workers,
+o serviço responde `503` e preserva as execuções.
 
-```json
-{}
-```
+A resposta `200` informa os totais analisados, interrompidos e preservados
+e o motivo de cada decisão.
 
-Retorna `200` com a quantidade analisada, interrompida, preservada e a lista
-de itens analisados. Quando uma execução é preservada, o campo `motivo` indica
-`task_celery_viva`. Quando é interrompida, o campo `motivo` indica
-`sem_task_id` ou `task_celery_ausente`.
+---
+
+### `POST execucoes/{id_execucao}/retomar/`
+
+No painel `/dashboard/`, **Retomar** aparece no card da última execução
+com `erro` quando o worker registrou o quinto retry. Informe a chave da API
+para confirmar. A página envia a chave no cabeçalho `X-API-Key` e limpa o campo.
+
+A requisição dispensa corpo. O serviço recupera fases e anos letivos do
+registro selecionado e usa `continuar=true`. A ação alcança apenas esse
+domínio e independe do limite de retomadas em lote.
+
+| HTTP | Resultado |
+|---|---|
+| 202 | Retomada na fila. O campo `task_id` identifica a mensagem. |
+| 403 | Chave ausente ou inválida. |
+| 404 | Execução inexistente. |
+| 409 | Execução desatualizada, inelegível, domínio ativo ou retomada pendente. |
+| 503 | Falha ao enviar a tarefa à fila. É possível tentar novamente. |
 
 ---
 

@@ -15,7 +15,10 @@ A estratégia se aplica a `professor`, `pessoa`, `cargo_base_servidor`,
 A recarga completa remove os registros de destino e insere os lotes lidos
 na origem. A [ordem de carga](ordem_carga.md) agrupa as tabelas por fase.
 
-A tabela `servidor_vinculo` é substituída em uma transação. Uma falha
+Para `servidor_vinculo`, o worker prepara os lotes em arquivo temporário
+antes de abrir a transação de substituição no PostgreSQL. O volume temporário
+do worker deve comportar a extração completa em JSON. O arquivo é descartado
+ao fim da operação. Uma falha de leitura ou de gravação
 preserva o conteúdo da última carga concluída. A retomada começa no
 primeiro lote dessa tabela. A gravação de `atribuicao_aula` é independente.
 
