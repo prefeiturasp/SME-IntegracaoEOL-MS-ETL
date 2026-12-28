@@ -323,6 +323,21 @@
       .sidebar { display: none; }
       .main { margin-left: 0; padding: 1rem; }
     }
+    .resume-action {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: .75rem; flex-wrap: wrap; margin-top: 1rem;
+      padding-top: .85rem; border-top: 1px solid #334155;
+      font-size: .8rem; color: #cbd5e1;
+    }
+    .resume-action button { border-radius: .5rem; }
+    #resume-dialog {
+      width: min(26rem, 94vw); padding: 1.5rem; color: #f1f5f9;
+      background: #1e293b; border: 1px solid #475569; border-radius: 1rem;
+    }
+    #resume-dialog::backdrop { background: rgb(2 6 23 / 75%); }
+    #resume-dialog p { font-size: .9rem; color: #cbd5e1; }
+    #resume-dialog input { background: #0f172a; color: white; border-color: #64748b; }
+    #resume-dialog [role="alert"] { color: #fca5a5; }
   </style>
 </head>
 <body>
@@ -449,6 +464,18 @@
           </div>
           {% endif %}
         </div>
+        {% endif %}
+        {% if exec.pode_retomar %}
+        <div class="resume-action">
+          <span role="status">Tentativas automáticas esgotadas</span>
+          <button type="button" class="btn btn-sm btn-outline-light px-3"
+                  data-resume="{% url 'retomar-execucao' exec.id_execucao %}"
+                  data-domain="{{ exec.dominio }}" aria-haspopup="dialog">
+            <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Retomar
+          </button>
+        </div>
+        {% elif exec.retomada_pendente %}
+        <div class="resume-action" role="status">Retomada na fila</div>
         {% endif %}
       </div>
     </div>
@@ -651,7 +678,78 @@
 
 </main>
 
+<dialog id="resume-dialog" aria-labelledby="resume-title">
+  <form id="resume-form" autocomplete="off">
+    <h2 class="h5" id="resume-title">Retomar carga de <span id="resume-domain"></span></h2>
+    <p>A carga continuará do último checkpoint, com os filtros da execução que falhou.</p>
+    <label class="form-label" for="resume-key">Chave da API</label>
+    <input id="resume-key" class="form-control" type="password" autocomplete="off" required>
+    <div role="alert" class="small mt-2"></div>
+    <div class="d-flex gap-2 justify-content-end mt-4">
+      <button type="button" class="btn btn-outline-light" id="resume-cancel">Cancelar</button>
+      <button type="submit" class="btn btn-primary">Confirmar retomada</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
+  const dialog = document.getElementById("resume-dialog");
+  const form = document.getElementById("resume-form");
+  const key = document.getElementById("resume-key");
+  const warning = form.querySelector('[role="alert"]');
+  const confirmButton = form.querySelector('[type="submit"]');
+  const cancelButton = document.getElementById("resume-cancel");
+  let selectedButton;
+
+  document.querySelectorAll("[data-resume]").forEach(button => {
+    button.addEventListener("click", () => {
+      selectedButton = button;
+      document.getElementById("resume-domain").textContent = button.dataset.domain;
+      warning.textContent = "";
+      dialog.showModal();
+      key.focus();
+    });
+  });
+  cancelButton.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => form.reset());
+  dialog.addEventListener("cancel", event => {
+    if (confirmButton.disabled) event.preventDefault();
+  });
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (confirmButton.disabled) return;
+    confirmButton.disabled = cancelButton.disabled = true;
+    confirmButton.textContent = "Enviando…";
+    warning.textContent = "";
+    try {
+      const response = await fetch(selectedButton.dataset.resume, {
+        method: "POST",
+        headers: {"X-API-Key": key.value.trim()},
+        redirect: "error",
+        mode: "same-origin",
+      });
+      if (response.status === 202) {
+        selectedButton.parentElement.querySelector('[role="status"]').textContent = "Retomada na fila";
+        selectedButton.remove();
+        dialog.close();
+      } else if (response.status === 403) {
+        warning.textContent = "Chave inválida. Confira a chave da API.";
+        key.focus();
+      } else if ([404, 409].includes(response.status)) {
+        warning.textContent = "Esta execução não está mais disponível. Atualize o painel.";
+      } else {
+        warning.textContent = "Falha ao solicitar a retomada. Confira o painel antes de tentar novamente.";
+      }
+    } catch {
+      warning.textContent = "Sem confirmação do servidor. Atualize o painel antes de tentar novamente.";
+    } finally {
+      form.reset();
+      confirmButton.disabled = cancelButton.disabled = false;
+      confirmButton.textContent = "Confirmar retomada";
+    }
+  });
+
   function copyTextFromElement(elementId, button) {
     const source = document.getElementById(elementId);
     if (!source) return;

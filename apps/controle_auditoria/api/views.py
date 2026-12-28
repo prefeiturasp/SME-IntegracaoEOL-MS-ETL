@@ -37,6 +37,8 @@ from apps.controle_auditoria.libs.celery_app import aplicacao_celery
 from apps.controle_auditoria.libs.controle_tarefas import (
     liberar_reserva,
     reservar_retomada,
+    retomada_pendente,
+    retries_esgotados,
 )
 from apps.controle_auditoria.libs.dominios import (
     DOMINIOS_COM_FASES,
@@ -741,6 +743,60 @@ class ReprocessarErrosView(APIView):
 
 
 @extend_schema(tags=["Execuções"])
+class RetomarExecucaoView(APIView):
+    """Retomada manual de uma execução específica do painel."""
+
+    @extend_schema(
+        operation_id="retomar_execucao_por_id",
+        summary="Retomar uma carga após esgotar os retries",
+        description=(
+            "Retoma a última execução com erro do domínio pelo checkpoint, "
+            "preservando fases e anos letivos. Requer chave de API."
+        ),
+        request=None,
+        responses={
+            202: {
+                "type": "object",
+                "properties": {"task_id": {"type": "string"}},
+            },
+            403: OpenApiResponse(description="Chave de API inválida."),
+            404: OpenApiResponse(description="Execução não encontrada."),
+            409: OpenApiResponse(
+                description="Execução inelegível ou com retomada pendente."
+            ),
+            503: OpenApiResponse(description="Falha ao enfileirar a tarefa."),
+        },
+    )
+    def post(self, request: Request, id_execucao: UUID) -> Response:
+        """Solicita a retomada da execução selecionada.
+
+        Args:
+            request: Solicitação autenticada.
+            id_execucao: Identificador exibido no card.
+
+        Returns:
+            Identificador da tarefa ou motivo da recusa.
+        """
+        qs = EtlExecucao.objects.filter(id_execucao=id_execucao)
+        if not qs.exists():
+            return Response({"erro": "Execução não encontrada."}, status=404)
+        try:
+            total, itens = _agendar_retomada_execucoes(
+                qs, None, "retomar-manual"
+            )
+        except PublicacaoRetomadaError:
+            return Response(
+                {"erro": "Não foi possível enfileirar a retomada."},
+                status=503,
+            )
+        if not total:
+            return Response(
+                {"erro": "Execução indisponível para retomada."}, status=409
+            )
+        return Response({"task_id": itens[0]["task_id"]}, status=202)
+
+
+@extend_schema(tags=["Execuções"])
 class RetomarInterrompidasView(APIView):
     """Retoma execuções interrompidas pelo recovery automático."""
 
@@ -1128,6 +1184,10 @@ class DashboardView(View):
             exec_obj.total_processado = checkpoints.get(exec_obj.dominio, 0)
             progresso = progresso_map.get(str(exec_obj.id_execucao), [])
             _enriquecer_execucao(exec_obj, progresso, agora)
+            exec_obj.retomada_pendente = retomada_pendente(exec_obj)
+            exec_obj.pode_retomar = (
+                retries_esgotados(exec_obj) and not exec_obj.retomada_pendente
+            )
 
         qs_filtrado = _aplicar_filtros_execucao(
             qs=EtlExecucao.objects.all(),
