@@ -1,6 +1,7 @@
 """Testes de _row_to_*, _full_refresh e EtlProfessoresService."""
 
 import datetime
+from dataclasses import astuple, replace
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 from uuid import UUID
@@ -11,12 +12,15 @@ from django.utils import timezone
 
 from apps.core.libs.base_etl_service import PhaseConfig
 from apps.professores.dtos.model_in import (
+    AtribuicaoAulaIn,
     CargoIn,
     FuncionarioSistemaPerfilIn,
     FuncionarioUnidadeEducacionalIn,
 )
 from apps.professores.models import (
+    AtribuicaoAula,
     Cargo,
+    CargoConcurso,
     FuncionarioSistemaPerfil,
     FuncionarioUnidadeEducacional,
     Professor,
@@ -24,6 +28,7 @@ from apps.professores.models import (
 from apps.professores.queries import (
     CARGOS_PROFESSOR,
     SQL_ATRIBUICOES_AULA,
+    SQL_CARGO_CONCURSO,
     SQL_CARGOS,
     SQL_DISCIPLINAS_TURMAS_ATRIBUIDAS_UE,
     SQL_FUNCIONARIO_SISTEMA_PERFIL,
@@ -33,10 +38,8 @@ from apps.professores.queries import (
     SQL_FUNCIONARIOS_VINCULOS_FUNCIONAIS,
     SQL_TURMAS_ATRIBUIDAS_UE,
 )
-from apps.professores.services import (
-    EtlProfessoresService,
-    _full_refresh,
-    _params_cargo,
+from apps.professores.services import EtlProfessoresService
+from apps.professores.services.conversores import (
     _row_to_atribuicao_aula,
     _row_to_atribuicao_externo,
     _row_to_cargo_base,
@@ -53,6 +56,11 @@ from apps.professores.services import (
     _row_to_lotacao,
     _row_to_pessoa,
     _row_to_professor,
+)
+from apps.professores.services.execucao import iterar_lotes
+from apps.professores.services.fases import _params_cargo
+from apps.professores.services.persistencia import (
+    _full_refresh,
     _upsert_incremental,
 )
 
@@ -548,12 +556,29 @@ class RowToContratoExternoTest(TestCase):
 
     def test_campos(self) -> None:
         """Verifica que os campos do contrato externo são extraídos."""
-        row = (800, 500, 10, "000001", None, None)
+        row = (
+            800,
+            500,
+            10,
+            "000001",
+            None,
+            None,
+            3,
+            "PROFESSOR",
+            "CONTRATADO",
+            1,
+            2,
+        )
         r = _row_to_contrato_externo(row)
         self.assertEqual(r["codigo_contrato"], 800)
         self.assertEqual(r["pessoa_id"], 500)
         self.assertEqual(r["codigo_tipo_funcao"], 10)
+        self.assertEqual(r["codigo_funcao_externo"], 3)
+        self.assertEqual(r["dc_funcao_externo"], "PROFESSOR")
+        self.assertEqual(r["dc_tipo_funcionario_externo"], "CONTRATADO")
         self.assertEqual(r["codigo_unidade_educacao"], "000001")
+        self.assertEqual(r["codigo_tipo_ue"], 1)
+        self.assertEqual(r["codigo_tipo_escola"], 2)
 
 
 class RowToAtribuicaoAulaTest(TestCase):
@@ -954,8 +979,10 @@ class UpsertIncrementalTest(TestCase):
 
     databases = ["default", "professores_db"]
 
-    @patch("apps.professores.services.EtlAuditoriaLinha.objects.bulk_create")
-    @patch("apps.professores.services.Professor.objects")
+    @patch(
+        "apps.controle_auditoria.models.EtlAuditoriaLinha.objects.bulk_create"
+    )
+    @patch("apps.professores.models.Professor.objects")
     def test_remove_chave_primaria_dos_campos_de_update(
         self,
         mock_manager: MagicMock,
@@ -989,8 +1016,10 @@ class UpsertIncrementalTest(TestCase):
         )
         mock_hash_bulk_create.assert_called_once()
 
-    @patch("apps.professores.services.EtlAuditoriaLinha.objects.bulk_create")
-    @patch("apps.professores.services.FuncionarioUnidadeEducacional.objects")
+    @patch(
+        "apps.controle_auditoria.models.EtlAuditoriaLinha.objects.bulk_create"
+    )
+    @patch("apps.professores.models.FuncionarioUnidadeEducacional.objects")
     def test_usa_chave_natural_composta_para_funcionario(
         self,
         mock_manager: MagicMock,
@@ -1252,9 +1281,13 @@ class UpsertIncrementalTest(TestCase):
         self.assertEqual(kwargs["unique_fields"], campos_chave)
 
 
-_EOL_PATCH = "apps.professores.services.EOLService"
-_UPSERT_PATCH = "apps.professores.services._upsert_incremental"
-_FULL_REFRESH_PATCH = "apps.professores.services._full_refresh_por_lote"
+_EOL_PATCH = "apps.professores.services.etl_professores_service.EOLService"
+_UPSERT_PATCH = (
+    "apps.professores.services.etl_professores_service._upsert_incremental"
+)
+_FULL_REFRESH_PATCH = (
+    "apps.professores.services.etl_professores_service._full_refresh_por_lote"
+)
 
 
 class EtlProfessoresServiceFase1Test(TestCase):
@@ -1322,6 +1355,32 @@ class EtlProfessoresServiceFase1Test(TestCase):
             SQL_CARGOS, None
         )
         self.assertIs(mock_refresh.call_args.args[0], Cargo)
+
+    @patch(_FULL_REFRESH_PATCH, return_value=2)
+    @patch(_EOL_PATCH)
+    def test_popular_cargos_concurso(
+        self, mock_eol: MagicMock, mock_refresh: MagicMock
+    ) -> None:
+        """Verifica o mapeamento e o envio das linhas para a recarga."""
+        linha = (1, None, 101, 10)
+        mock_iter_query = mock_eol.return_value.iter_query
+        mock_iter_query.return_value = [[linha, linha]]
+        srv = EtlProfessoresService(anos_letivos=[2026])
+
+        resultado = srv.popular_cargos_concurso()
+
+        self.assertEqual(resultado, 2)
+        mock_iter_query.assert_called_once_with(SQL_CARGO_CONCURSO, None)
+        mock_refresh.assert_called_once()
+        modelo, lotes = mock_refresh.call_args.args
+        self.assertIs(modelo, CargoConcurso)
+        self.assertEqual(
+            [
+                (obj.codigo, obj.descricao, obj.numero_processo, obj.cargo)
+                for obj in next(lotes)
+            ],
+            [linha, linha],
+        )
 
     @patch(_UPSERT_PATCH, return_value=1)
     @patch(_EOL_PATCH)
@@ -1414,11 +1473,33 @@ class EtlProfessoresServiceFase2Test(TestCase):
     ) -> None:
         """Verifica que popular_contratos_externos retorna contagem correta."""
         mock_eol.return_value.iter_query.return_value = [
-            [(800, 500, 10, "000001", None, None)]
+            [
+                (
+                    800,
+                    500,
+                    10,
+                    "000001",
+                    None,
+                    None,
+                    3,
+                    "PROFESSOR",
+                    "CONTRATADO",
+                    1,
+                    2,
+                )
+            ]
         ]
         srv = EtlProfessoresService()
         resultado = srv.popular_contratos_externos()
         self.assertEqual(resultado, 3)
+        dados = mock_upsert.call_args.args[2]
+        campos_atualizados = mock_upsert.call_args.args[3]
+        self.assertEqual(dados[0]["codigo_funcao_externo"], 3)
+        self.assertEqual(dados[0]["dc_funcao_externo"], "PROFESSOR")
+        self.assertEqual(dados[0]["dc_tipo_funcionario_externo"], "CONTRATADO")
+        self.assertIn("codigo_funcao_externo", campos_atualizados)
+        self.assertIn("dc_funcao_externo", campos_atualizados)
+        self.assertIn("dc_tipo_funcionario_externo", campos_atualizados)
 
 
 class EtlProfessoresServiceFase3Test(TestCase):
@@ -1466,52 +1547,106 @@ class EtlProfessoresServiceFase3Test(TestCase):
         resultado = srv.popular_laudos()
         self.assertEqual(resultado, 1)
 
-    @patch(_UPSERT_PATCH, return_value=20)
     @patch(_EOL_PATCH)
-    def test_popular_atribuicoes_aula(
-        self, mock_eol: MagicMock, mock_upsert: MagicMock
-    ) -> None:
-        """Verifica que popular_atribuicoes_aula retorna a contagem correta."""
-        dt = datetime.date(2024, 2, 1)
-        mock_eol.return_value.iter_query.return_value = [
-            [
-                (
-                    9001,
-                    1001,
-                    "000001",
-                    9999,
-                    "1A",
-                    None,
-                    100,
-                    10,
-                    "MATEMATICA",
-                    200,
-                    "1",
-                    2024,
-                    1,
-                    dt,
-                    dt,
-                    dt,
-                    None,
-                    None,
-                    None,
-                    "108600",
-                    "DRE PENHA",
-                    "PE",
-                    "EMEF TESTE",
-                    1,
-                    2,
-                    "Fundamental",
-                    5,
-                    0,
-                    5,
-                    1,
-                )
-            ]
-        ]
-        srv = EtlProfessoresService()
-        resultado = srv.popular_atribuicoes_aula()
-        self.assertEqual(resultado, 20)
+    def test_popular_atribuicoes_aula(self, mock_eol: MagicMock) -> None:
+        """Verifique a atualização por ID, o hash e o recorte anual.
+
+        Args:
+            mock_eol: Serviço de leitura com os lotes controlados do teste.
+        """
+        inicio = datetime.datetime(2026, 2, 1, 7, 30)
+        fim = datetime.datetime(2026, 12, 18, 18)
+        linha = AtribuicaoAulaIn(
+            cd_atribuicao_aula=9001,
+            cd_cargo_base_servidor=1001,
+            cd_unidade_educacao="000001",
+            cd_turma_escola=9999,
+            dc_turma_escola="1A",
+            cd_turma_escola_grade_programa=None,
+            cd_grade=100,
+            cd_componente_curricular=10,
+            dc_componente_curricular="MATEMATICA",
+            cd_serie_grade=200,
+            ano_escolar="1",
+            an_atribuicao=2026,
+            cd_etapa_ensino=1,
+            dt_atribuicao_aula=inicio,
+            dt_inicio_turma=inicio,
+            dt_fim_turma=fim,
+            dt_disponibilizacao_aulas=fim,
+            cd_motivo_disponibilizacao=None,
+            dt_cancelamento=None,
+            codigo_dre="108600",
+            nome_dre="DRE PENHA",
+            abreviacao_dre="PE",
+            nome_unidade_educacional="EMEF TESTE",
+            codigo_tipo_escola=1,
+            codigo_tipo_turma=1,
+            modalidade="Fundamental",
+            codigo_modalidade=5,
+            semestre=0,
+            duracao_turno=5,
+            tipo_turno=1,
+            codigo_rf=" 0012345 ",
+            cargo_professor=False,
+            tem_etapa_atribuida=True,
+            tem_turma_atribuida=True,
+            tem_turma_disponibilizada=True,
+            ano_serie_disponibilizada=" 2ª ",
+            codigo_etapa_ensino_grade=10,
+        )
+        destino = AtribuicaoAula.objects.using("professores_db")
+        anterior = destino.create(
+            id=9000, cargo_base_id=1002, ano_atribuicao=2025
+        )
+        consulta = mock_eol.return_value.iter_query
+        consulta.return_value = [[astuple(linha)]]
+        srv = EtlProfessoresService(anos_letivos=[2026])
+
+        self.assertEqual(srv.popular_atribuicoes_aula(), 1)
+        self.assertIn(
+            "AND aa.an_atribuicao IN (2026)", consulta.call_args.args[0]
+        )
+        self.assertEqual(consulta.call_args.args[1], list(CARGOS_PROFESSOR))
+        nova = destino.get(pk=9001)
+        self.assertEqual(nova.codigo_rf, " 0012345 ")
+        self.assertFalse(nova.cargo_professor)
+        self.assertTrue(nova.tem_etapa_atribuida)
+        self.assertTrue(nova.tem_turma_atribuida)
+        self.assertTrue(nova.tem_turma_disponibilizada)
+        self.assertEqual(nova.dt_atribuicao_aula, inicio.date())
+        self.assertEqual(
+            nova.data_inicio_atribuicao, timezone.make_aware(inicio)
+        )
+        self.assertEqual(nova.data_fim_turma, timezone.make_aware(fim))
+        self.assertEqual(nova.dt_disponibilizacao_aulas, fim.date())
+        self.assertIsNone(nova.dt_disponibilizacao_aulas_origem)
+        self.assertEqual(nova.ano_serie_disponibilizada, "2ª")
+        self.assertEqual(nova.codigo_etapa_ensino_grade, 10)
+        self.assertEqual(srv.popular_atribuicoes_aula(), 0)
+
+        nova_etapa = replace(linha, codigo_etapa_ensino_grade=7)
+        consulta.return_value = [[astuple(nova_etapa)]]
+        self.assertEqual(srv.popular_atribuicoes_aula(), 1)
+        nova.refresh_from_db()
+        self.assertEqual(nova.codigo_etapa_ensino_grade, 7)
+
+        cancelada = replace(
+            linha,
+            dt_cancelamento=inicio,
+            tem_turma_atribuida=False,
+            tem_turma_disponibilizada=False,
+            codigo_etapa_ensino_grade=None,
+        )
+        consulta.return_value = [[astuple(cancelada)]]
+        self.assertEqual(srv.popular_atribuicoes_aula(), 1)
+        nova.refresh_from_db()
+        self.assertTrue(nova.tem_etapa_atribuida)
+        self.assertFalse(nova.tem_turma_atribuida)
+        self.assertFalse(nova.tem_turma_disponibilizada)
+        self.assertIsNone(nova.codigo_etapa_ensino_grade)
+        self.assertIsNone(nova.data_inicio_atribuicao)
+        self.assertEqual(destino.get(pk=anterior.pk).ano_atribuicao, 2025)
 
     @patch(_UPSERT_PATCH, return_value=8)
     @patch(_EOL_PATCH)
@@ -1723,6 +1858,10 @@ class EtlProfessoresServiceExecutarTest(TestCase):
         resultado = srv.executar(fase_inicial=1)
         self.assertEqual(srv.ultima_fase_concluida, 4)
         self.assertIn("professor", resultado)
+        self.assertEqual(
+            list(resultado)[:4],
+            ["professor", "cargo", "cargo_concurso", "pessoa"],
+        )
         self.assertIn("atribuicao_aula", resultado)
         self.assertIn("funcionario_unidade_educacional", resultado)
 
@@ -1761,6 +1900,7 @@ class EtlProfessoresServiceExecutarTest(TestCase):
                 "turma_atribuida_ue": 1,
                 "disciplina_turma_atribuida_ue": 1,
                 "professor_escola_ano": 1,
+                "servidor_vinculo": 1,
             },
         )
 
@@ -1772,13 +1912,12 @@ class EtlProfessoresServiceExecutarTest(TestCase):
 
     def test_iter_lotes_aplica_offset_e_callback(self) -> None:
         """Verifica lotes ignorados e callback na iteracao rastreada."""
-        srv = self._make_service_com_populares_mockados()
         original = MagicMock(return_value=iter([["lote-1"], ["lote-2"]]))
         lotes: list[tuple[str, int]] = []
         contador = [1]
 
         resultado = list(
-            srv._iter_lotes(
+            iterar_lotes(
                 "select 1",
                 None,
                 original,
@@ -1835,7 +1974,9 @@ class SincronizarAdministradoresSgpTest(TestCase):
 
     databases = ["default", "professores_db"]
 
-    @patch("apps.professores.services.RepositorioCoreSSO")
+    @patch(
+        "apps.professores.services.etl_professores_service.RepositorioCoreSSO"
+    )
     def test_sincroniza_administradores_com_sucesso(
         self, mock_repo_class: MagicMock
     ) -> None:
@@ -1863,7 +2004,9 @@ class SincronizarAdministradoresSgpTest(TestCase):
             ).exists()
         )
 
-    @patch("apps.professores.services.RepositorioCoreSSO")
+    @patch(
+        "apps.professores.services.etl_professores_service.RepositorioCoreSSO"
+    )
     def test_deleta_registros_antigos_antes_de_sincronizar(
         self, mock_repo_class: MagicMock
     ) -> None:
@@ -1891,7 +2034,9 @@ class SincronizarAdministradoresSgpTest(TestCase):
             AdministradorEscola.objects.filter(rf_login="NEW_RF").exists()
         )
 
-    @patch("apps.professores.services.RepositorioCoreSSO")
+    @patch(
+        "apps.professores.services.etl_professores_service.RepositorioCoreSSO"
+    )
     def test_erro_quando_falha_conexao_coresso(
         self, mock_repo_class: MagicMock
     ) -> None:
@@ -1910,10 +2055,12 @@ class SincronizarAdministradoresSgpTest(TestCase):
         self.assertEqual(total, 0)
 
     @patch(
-        "apps.professores.services._full_refresh",
+        "apps.professores.services.etl_professores_service._full_refresh",
         side_effect=Exception("DB Error"),
     )
-    @patch("apps.professores.services.RepositorioCoreSSO")
+    @patch(
+        "apps.professores.services.etl_professores_service.RepositorioCoreSSO"
+    )
     def test_rollback_quando_erro_no_bulk_create(
         self, mock_repo_class: MagicMock, mock_full_refresh: MagicMock
     ) -> None:

@@ -21,6 +21,22 @@ Modelos atuais de `apps/professores/models.py`.
 
 ---
 
+### CargoConcurso
+
+- **db_table** `cargo_concurso`
+- **Fonte EOL** `tipo_concurso` e `cargo_concurso`
+- **Estratégia** recarga completa
+
+| Campo | Tipo | Detalhes |
+|---|---|---|
+| `id` | `BigAutoField` | Chave primária gerada |
+| `codigo` | `IntegerField` | Código do tipo de concurso |
+| `descricao` | `CharField` | Até 40 caracteres e aceita nulo |
+| `numero_processo` | `IntegerField` | Número do processo |
+| `cargo` | `IntegerField` | Código do cargo na origem |
+
+---
+
 ### CargoBaseServidor
 
 - **db_table:** `cargo_base_servidor`
@@ -134,16 +150,27 @@ Modelos atuais de `apps/professores/models.py`.
 ### ContratoExterno
 
 - **db_table:** `contrato_externo`
-- **Fonte EOL:** `contrato_externo`
+- **Fonte EOL:** `contrato_externo` com `INNER JOIN` em `pessoa` por
+  `cd_pessoa`, em `funcao_funcionario_externo` por
+  `cd_tipo_funcao_funcionario_externo`, e `INNER JOIN` em
+`v_cadastro_unidade_educacao` e `escola` por `cd_unidade_educacao`.
+
+As descrições vêm de `funcao_externo` e `tipo_funcionario_externo` por
+`LEFT JOIN`, sem excluir contratos quando o catálogo estiver ausente.
 
 | Campo | Tipo | Detalhes |
 |---|---|---|
 | `codigo_contrato` | `BigIntegerField` | primary_key=True |
 | `pessoa` | `ForeignKey` | → Pessoa |
 | `codigo_tipo_funcao` | `IntegerField` | ID do tipo de função (domínio funcional) |
+| `codigo_funcao_externo` | `IntegerField` | null=True — função obtida de `funcao_funcionario_externo` |
+| `dc_funcao_externo` | `CharField` | max_length=100; null=True — descrição da função |
+| `dc_tipo_funcionario_externo` | `CharField` | max_length=100; null=True — descrição do tipo de funcionário |
 | `codigo_unidade_educacao` | `CharField` | max_length=20 — ID da unidade educacional |
-| `dt_cancelamento` | `DateField` | null=True — IS NULL = ativo |
+| `dt_cancelamento` | `DateField` | null=True — data de cancelamento |
 | `codigo_motivo_desligamento` | `IntegerField` | null=True |
+| `codigo_tipo_escola` | `IntegerField` | null=True — tipo de escola obtida em `tp_escola` |
+| `codigo_tipo_ue` | `IntegerField` | null=True — tipo da unidade educacional obtida em `tp_unidade_educacao` |
 
 Índices: `codigo_unidade_educacao`, `dt_cancelamento`.
 
@@ -154,25 +181,26 @@ Modelos atuais de `apps/professores/models.py`.
 ### AtribuicaoAula
 
 - **db_table:** `atribuicao_aula`
-- **Fonte EOL:** `atribuicao_aula`
+- **Fonte EOL:** `SQL_ATRIBUICOES_AULA`
 
 | Campo | Tipo | Detalhes |
 |---|---|---|
 | `id` | `BigAutoField` | primary_key=True |
 | `cargo_base` | `ForeignKey` | → CargoBaseServidor |
-| `codigo_unidade_educacao` | `CharField` | max_length=20 |
+| `codigo_unidade_educacao` | `CharField` | max_length=20; null=True |
 | `codigo_turma_escola` | `BigIntegerField` | null=True — ID da turma escolar |
 | `codigo_turma_escola_grade_programa` | `BigIntegerField` | null=True — ID da grade/programa da turma |
 | `descricao_turma_escola` | `CharField` | max_length=200; null=True |
-| `codigo_grade` | `IntegerField` | ID da grade (domínio pedagógico) |
-| `codigo_componente_curricular` | `IntegerField` | ID do componente curricular |
+| `codigo_grade` | `IntegerField` | null=True · ID da grade (domínio pedagógico) |
+| `codigo_componente_curricular` | `IntegerField` | null=True · ID do componente curricular |
 | `descricao_componente_curricular` | `CharField` | max_length=200; null=True |
 | `codigo_serie_grade` | `IntegerField` | null=True — ID de série-grade |
 | `ano_escolar` | `CharField` | max_length=5; null=True |
-| `ano_atribuicao` | `IntegerField` | |
+| `ano_atribuicao` | `IntegerField` | null=True |
 | `codigo_etapa_ensino` | `IntegerField` | null=True |
-| `dt_atribuicao_aula` | `DateField` | |
+| `dt_atribuicao_aula` | `DateField` | null=True |
 | `dt_disponibilizacao_aulas` | `DateField` | null=True |
+| `dt_disponibilizacao_aulas_origem` | `DateField` | null=True · data original no EOL |
 | `dt_inicio_turma` | `DateField` | null=True — início da turma |
 | `dt_fim_turma` | `DateField` | null=True — fim da turma |
 | `codigo_motivo_disponibilizacao` | `IntegerField` | null=True |
@@ -188,8 +216,14 @@ Modelos atuais de `apps/professores/models.py`.
 | `semestre` | `IntegerField` | null=True — derivada (ver mapeamento) |
 | `duracao_turno` | `IntegerField` | null=True |
 | `tipo_turno` | `IntegerField` | null=True |
+| `codigo_rf` | `CharField` | max_length=20; null=True · RF vindo do EOL |
+| `cargo_professor` | `BooleanField` | Recorte de `CARGOS_PROFESSOR` |
+| `tem_etapa_atribuida`, `tem_turma_atribuida`, `tem_turma_disponibilizada` | `BooleanField` | Indicadores independentes das três leituras |
+| `ano_serie_disponibilizada` | `CharField` | null=True · série vinculada à grade da turma |
+| `codigo_etapa_ensino_grade` | `IntegerField` | null=True · etapa da série vinculada à grade |
+| `data_inicio_atribuicao`, `data_fim_turma` | `DateTimeField` | null=True · datas com horário para turmas atribuídas |
 
-Índices: `codigo_unidade_educacao`, `codigo_turma_escola`, `codigo_componente_curricular`, `ano_atribuicao`, `dt_cancelamento`.
+Índices por escola, turma, componente, ano, cancelamento e `(codigo_rf, ano_atribuicao)`.
 
 > Dados de DRE/UE, modalidade, semestre e turno são **desnormalizados** na
 > atribuição para que a abrangência de turmas do funcionário seja respondida sem
@@ -346,3 +380,27 @@ para não duplicar a abrangência de turmas.
 
 Esse conjunto atende consultas de disciplinas por abrangência de unidade. A
 expansão de planejamento por regência permanece fora deste modelo.
+
+---
+
+### ServidorVinculo
+
+A tabela `servidor_vinculo` permite buscar por `codigo_servidor`, `codigo_rf` ou
+`cpf`. O campo `cargo_base_id` identifica a nomeação no EOL e
+relaciona as origens e as aulas sem depender do ID gerado a cada recarga.
+
+| Origem | Informação da linha |
+|---|---|
+| `cargo_base` | Cargo de origem, posse, fim e cancelamento da nomeação |
+| `lotacao` | Unidade, início, fim e cancelamento da lotação |
+| `cargo_sobreposto` | Identificador, cargo, unidade e término do sobreposto |
+| `funcao_atividade` | Tipo de função, unidade, designação, término e cancelamento |
+| `laudo` | Identificador, tipo, início e publicação da cessação |
+
+Na função atividade, `tem_referencia_tipo_3` indica se existe uma unidade
+de referência de tipo 3 além da informação da unidade direta.
+
+Em `atribuicao_aula`, os campos `tipo_escola_atribuicao`,
+`tipo_unidade_atribuicao` e `unidade_atribuicao_valida` descrevem a
+unidade da aula. `componente_ativo` indica componente cadastrado e sem
+cancelamento. `data_atribuicao_origem` mantém o horário mesmo sem turma.

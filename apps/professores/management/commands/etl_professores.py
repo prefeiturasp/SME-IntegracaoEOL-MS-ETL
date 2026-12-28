@@ -29,10 +29,10 @@ from apps.controle_auditoria.libs.repositorio_auditoria import (
     RepositorioAuditoriaPostgres,
 )
 from apps.core.libs.base_etl_command import montar_parametros_execucao
-from apps.professores.services import (
+from apps.professores.services import EtlProfessoresService
+from apps.professores.services.fases import (
     _ORDEM_TABELAS,
     _TABELAS_FULL_REFRESH,
-    EtlProfessoresService,
 )
 
 # Tabelas que usam estratégia upsert incremental (hash por linha).
@@ -57,7 +57,7 @@ _TABELAS_UPSERT = frozenset(
 _TOTAL_TABELAS = len(_ORDEM_TABELAS)
 _FASE_TABELA = {tabela: i for i, tabela in enumerate(_ORDEM_TABELAS, 1)}
 _FASES_MACRO: tuple[tuple[str, ...], ...] = (
-    ("professor", "pessoa", "administrador_escola"),
+    ("professor", "cargo", "cargo_concurso", "pessoa", "administrador_escola"),
     ("cargo_base_servidor", "contrato_externo"),
     (
         "lotacao_servidor",
@@ -77,6 +77,7 @@ _FASES_MACRO: tuple[tuple[str, ...], ...] = (
         "turma_atribuida_ue",
         "disciplina_turma_atribuida_ue",
         "professor_escola_ano",
+        "servidor_vinculo",
     ),
 )
 _FASE_MACRO_TABELA = {

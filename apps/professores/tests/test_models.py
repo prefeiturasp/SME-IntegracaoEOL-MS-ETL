@@ -1,15 +1,18 @@
 """Testes de string representation dos modelos de professores."""
 
+from django.db import models
 from django.test import TestCase
 
 from apps.professores.models import (
     Cargo,
     CargoBaseServidor,
+    CargoConcurso,
     FuncionarioCargo,
     FuncionarioSistemaPerfil,
     FuncionarioUnidadeEducacional,
     Pessoa,
     Professor,
+    ServidorVinculo,
 )
 
 
@@ -40,6 +43,19 @@ class ProfessoresModelsTest(TestCase):
         p = Professor(codigo_rf="12345", nome="P")
         obj = CargoBaseServidor(id=1, professor=p)
         self.assertEqual(str(obj), "CargoBase #1 RF=12345")
+
+    def test_cargo_concurso_campos(self) -> None:
+        """Confere o contrato da tabela de cargos de concurso."""
+        meta = CargoConcurso._meta
+        self.assertEqual(meta.db_table, "cargo_concurso")
+        self.assertIsInstance(meta.pk, models.BigAutoField)
+        for nome in ("codigo", "numero_processo", "cargo"):
+            campo = meta.get_field(nome)
+            self.assertIsInstance(campo, models.IntegerField)
+            self.assertFalse(campo.null)
+        descricao = meta.get_field("descricao")
+        self.assertEqual(descricao.max_length, 40)
+        self.assertTrue(descricao.null)
 
     def test_pessoa_str(self) -> None:
         """Verifica __str__ de Pessoa."""
@@ -155,3 +171,9 @@ class ProfessoresModelsTest(TestCase):
             constraint.name for constraint in meta.constraints
         }
         self.assertIn("uq_fsp_login_perfil_sis", nomes_constraints)
+
+    def test_servidor_vinculo_meta_e_str(self) -> None:
+        """Verifica a identificação da origem por nomeação."""
+        vinculo = ServidorVinculo(cargo_base_id=42, origem="cargo_base")
+        self.assertEqual(str(vinculo), "42 - cargo_base")
+        self.assertEqual(vinculo._meta.db_table, "servidor_vinculo")

@@ -19,19 +19,18 @@ Descrições e nomes são resolvidos em tempo de resposta pelo **Transition Gate
 A carga é organizada por fases para preservar a ordem natural entre servidores,
 vínculos, atribuições e consultas consolidadas.
 
-## Total de modelos do app
-
-O código atual define **11 modelos** em `apps/professores/models.py`.
-
 ## Fases implementadas
 
 ### Fase 1 — sem dependências internas
 - `Professor` — servidores com cargo de professor
+- `Cargo` — catálogo de cargos do EOL
+- `CargoConcurso` — vínculos entre tipos de concurso e cargos
 - `Pessoa` — pessoas físicas (externos ativos)
 
 ### Fase 2 — dependem da Fase 1
 - `CargoBaseServidor` — cargo base do Professor (código cargo como ID)
-- `ContratoExterno` — contrato da Pessoa (tipo funcao como ID)
+- `ContratoExterno` — contrato da Pessoa com `codigo_tipo_funcao` e
+  `codigo_funcao_externo`, além das descrições da função e do tipo de funcionário.
 
 ### Fase 3 — dependem da Fase 2
 - `LotacaoServidor` — lotação do CargoBaseServidor
@@ -41,10 +40,11 @@ O código atual define **11 modelos** em `apps/professores/models.py`.
 - `AtribuicaoAula` — atribuição de aulas ao CargoBaseServidor
 - `AtribuicaoExterno` — atribuição de aulas ao ContratoExterno
 
-### Fase 4 — dependem das Fases 1–3
+### Fase 4 — consultas consolidadas
 - `FuncionarioUnidadeEducacional` — consulta consolidada por unidade educacional
 - `TurmaAtribuidaUe` — turmas sob abrangência de unidade
 - `DisciplinaTurmaAtribuidaUe` — componentes das turmas sob abrangência de unidade
+- `ServidorVinculo` — vínculos atuais e encerrados por nomeação, com laudos.
 
 ## Fluxo
 
@@ -53,7 +53,7 @@ digraph G {
     rankdir=TB;
     node [shape=box, style="rounded"];
 
-    F1 [label="Fase 1\nProfessor / Pessoa"];
+    F1 [label="Fase 1\nProfessor / Cargo / CargoConcurso / Pessoa"];
     F2 [label="Fase 2\nCargoBase / Contrato"];
     F3 [label="Fase 3\nVinculos / Atribuicoes"];
     F4 [label="Fase 4\nConsultas consolidadas"];

@@ -109,10 +109,13 @@ Domínios externos **não replicados** no `professores_db`:
 | Domínio externo | Como é referenciado aqui |
 |---|---|
 | DRE | `UnidadeEducacional.codigo_dre` |
-| TipoEscola | `UnidadeEducacional.codigo_tipo_escola` |
+| TipoEscola | `UnidadeEducacional.codigo_tipo_escola`, `ContratoExterno.codigo_tipo_escola` |
+| TipoUnidadeEducacional | `UnidadeEducacional.codigo_tipo_unidade_educacao`, `ContratoExterno.codigo_tipo_ue`, `TurmaAtribuidaDreUe.codigo_tipo_ue`  |
 | EscolaGrade / Grade | `SerieTurmaGrade.codigo_escola_grade` |
 | ComponenteCurricular | `TurmaGradeTerritorioExperiencia.codigo_componente_curricular` |
 | TerritorioSaber | `TurmaGradeTerritorioExperiencia.codigo_territorio_saber` |
 | TipoExperienciaPedagogica | `TurmaGradeTerritorioExperiencia.codigo_experiencia_pedagogica` |
 | Cargo | `CargoBaseServidor.codigo_cargo`, `CargoSobrepostoServidor.codigo_cargo` |
-| FuncaoFuncionarioExterno | `ContratoExterno.codigo_tipo_funcao` |
+| FuncaoFuncionarioExterno | `ContratoExterno.codigo_tipo_funcao` e `ContratoExterno.codigo_funcao_externo` |
+| FuncaoExterno | `ContratoExterno.codigo_funcao_externo` e `ContratoExterno.dc_funcao_externo` |
+| TipoFuncionarioExterno | `ContratoExterno.dc_tipo_funcionario_externo` |

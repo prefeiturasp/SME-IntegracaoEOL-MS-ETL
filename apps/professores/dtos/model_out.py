@@ -1,7 +1,7 @@
 """DTOs para o domínio Professores."""
 
 import datetime
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 from uuid import UUID
 
@@ -56,6 +56,29 @@ class CargoOut:
             "codigo_cargo": self.codigo_cargo,
             "nome_cargo": self.nome_cargo,
             "dt_cancelamento": self.dt_cancelamento,
+        }
+
+
+@dataclass(slots=True)
+class CargoConcursoOut:
+    """Dados para persistência em ``CargoConcurso``."""
+
+    codigo: int
+    descricao: str | None
+    numero_processo: int
+    cargo: int
+
+    def to_dict(self) -> dict[str, Any]:
+        """Retorna os campos do cargo de concurso..
+
+        Returns:
+            Dados prontos para persistir.
+        """
+        return {
+            "codigo": self.codigo,
+            "descricao": self.descricao,
+            "numero_processo": self.numero_processo,
+            "cargo": self.cargo,
         }
 
 
@@ -609,6 +632,11 @@ class ContratoExternoOut:
     codigo_unidade_educacao: str
     dt_cancelamento: Any
     codigo_motivo_desligamento: int | None
+    codigo_funcao_externo: int | None
+    dc_funcao_externo: str | None
+    dc_tipo_funcionario_externo: str | None
+    codigo_tipo_ue: int | None
+    codigo_tipo_escola: int | None
 
     def to_dict(self) -> dict[str, Any]:
         """Retorna dados do contrato externo.
@@ -623,6 +651,11 @@ class ContratoExternoOut:
             "codigo_unidade_educacao": self.codigo_unidade_educacao,
             "dt_cancelamento": self.dt_cancelamento,
             "codigo_motivo_desligamento": self.codigo_motivo_desligamento,
+            "codigo_funcao_externo": self.codigo_funcao_externo,
+            "dc_funcao_externo": self.dc_funcao_externo,
+            "dc_tipo_funcionario_externo": self.dc_tipo_funcionario_externo,
+            "codigo_tipo_ue": self.codigo_tipo_ue,
+            "codigo_tipo_escola": self.codigo_tipo_escola,
         }
 
 
@@ -632,7 +665,7 @@ class AtribuicaoAulaOut:
 
     id: int
     cargo_base_id: int
-    codigo_unidade_educacao: str
+    codigo_unidade_educacao: str | None
     codigo_turma_escola: int | None
     descricao_turma_escola: str | None
     codigo_turma_escola_grade_programa: int | None
@@ -661,6 +694,20 @@ class AtribuicaoAulaOut:
     duracao_turno: int | None
     tipo_turno: int | None
     dt_disponibilizacao_aulas_origem: Any = None
+    codigo_rf: str | None = None
+    cargo_professor: bool = True
+    tem_etapa_atribuida: bool = False
+    tem_turma_atribuida: bool = False
+    tem_turma_disponibilizada: bool = False
+    ano_serie_disponibilizada: str | None = None
+    codigo_etapa_ensino_grade: int | None = None
+    tipo_escola_atribuicao: int | None = None
+    tipo_unidade_atribuicao: int | None = None
+    unidade_atribuicao_valida: bool | None = None
+    componente_ativo: bool | None = None
+    data_atribuicao_origem: datetime.datetime | None = None
+    data_inicio_atribuicao: datetime.datetime | None = None
+    data_fim_turma: datetime.datetime | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Retorna dados da atribuição de aula.
@@ -722,6 +769,20 @@ class AtribuicaoAulaOut:
             "semestre": self.semestre,
             "duracao_turno": self.duracao_turno,
             "tipo_turno": self.tipo_turno,
+            "codigo_rf": self.codigo_rf,
+            "cargo_professor": self.cargo_professor,
+            "tem_etapa_atribuida": self.tem_etapa_atribuida,
+            "tem_turma_atribuida": self.tem_turma_atribuida,
+            "tem_turma_disponibilizada": self.tem_turma_disponibilizada,
+            "ano_serie_disponibilizada": self.ano_serie_disponibilizada,
+            "codigo_etapa_ensino_grade": self.codigo_etapa_ensino_grade,
+            "tipo_escola_atribuicao": self.tipo_escola_atribuicao,
+            "tipo_unidade_atribuicao": self.tipo_unidade_atribuicao,
+            "unidade_atribuicao_valida": self.unidade_atribuicao_valida,
+            "componente_ativo": self.componente_ativo,
+            "data_atribuicao_origem": self.data_atribuicao_origem,
+            "data_inicio_atribuicao": self.data_inicio_atribuicao,
+            "data_fim_turma": self.data_fim_turma,
         }
 
 
@@ -1113,3 +1174,33 @@ class DisciplinaTurmaAtribuidaUeOut:
                 self.cargo_sobreposto
             ),
         }
+
+
+@dataclass(slots=True)
+class ServidorVinculoOut:
+    """Dados de uma origem funcional prontos para gravação."""
+
+    codigo_servidor: int
+    codigo_rf: str | None
+    nome: str
+    cpf: str | None
+    cargo_base_id: int
+    codigo_cargo: int | None
+    cargo_valido: bool
+    origem: str
+    codigo_ue: str | None
+    tipo_escola: int | None
+    tipo_unidade: int | None
+    unidade_valida: bool
+    tem_referencia_tipo_3: bool
+    inicio: datetime.datetime | None
+    fim: datetime.datetime | None
+    cancelamento: datetime.datetime | None
+    cargo_sobreposto_id: int | None
+    codigo_funcao: int | None
+    codigo_laudo: int | None
+    tipo_laudo: str | None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Retorna os campos da linha de vínculo."""
+        return asdict(self)

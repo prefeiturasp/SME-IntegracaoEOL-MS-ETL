@@ -56,6 +56,20 @@ SQL_CARGOS = """
     FROM cargo c
 """
 
+SQL_CARGO_CONCURSO = """
+    SELECT
+        tc.cd_tipo_concurso codigo
+      , tc.dc_tipo_concurso descricao
+      , tc.nr_processo numero_processo
+      , cc.cd_cargo cargo
+    FROM tipo_concurso tc
+    INNER JOIN cargo_concurso cc
+        ON tc.cd_tipo_concurso = cc.cd_tipo_concurso
+    WHERE tc.dt_cancelamento IS NOT NULL
+      AND tc.nr_processo IS NOT NULL
+      AND cc.dt_fim IS NULL
+"""
+
 SQL_CARGOS_BASE = f"""
     SELECT
         cbs.cd_cargo_base_servidor,
@@ -558,21 +572,38 @@ SQL_PESSOAS = """
         cd_pis_pasep
     FROM pessoa
     WHERE cd_pessoa IN (
-        SELECT DISTINCT cd_pessoa
+        SELECT cd_pessoa
         FROM contrato_externo
-        WHERE dt_cancelamento IS NULL
     )
 """
 
 SQL_CONTRATOS_EXTERNOS = """
     SELECT
-        cd_contrato_externo,
-        cd_pessoa,
-        cd_tipo_funcao_funcionario_externo,
-        cd_unidade_educacao,
-        dt_cancelamento,
-        cd_motivo_desligamento_externo
-    FROM contrato_externo
+        ce.cd_contrato_externo,
+        ce.cd_pessoa,
+        ce.cd_tipo_funcao_funcionario_externo,
+        ce.cd_unidade_educacao,
+        ce.dt_cancelamento,
+        ce.cd_motivo_desligamento_externo,
+        ffe.cd_funcao_externo,
+        fe.dc_funcao_externo,
+        tfe.dc_tipo_funcionario_externo,
+        vcue.tp_unidade_educacao,
+        e.tp_escola
+    FROM contrato_externo ce
+    INNER JOIN pessoa p
+        ON ce.cd_pessoa = p.cd_pessoa
+    INNER JOIN funcao_funcionario_externo ffe
+        ON ce.cd_tipo_funcao_funcionario_externo =
+           ffe.cd_tipo_funcao_funcionario_externo
+    INNER JOIN v_cadastro_unidade_educacao vcue
+        ON vcue.cd_unidade_educacao = ce.cd_unidade_educacao
+    INNER JOIN escola e
+        ON e.cd_escola = vcue.cd_unidade_educacao
+    LEFT JOIN funcao_externo fe
+        ON ffe.cd_funcao_externo = fe.cd_funcao_externo
+    LEFT JOIN tipo_funcionario_externo tfe
+        ON ffe.cd_tipo_funcionario_externo = tfe.cd_tipo_funcionario_externo
 """
 
 SQL_TURMAS_ATRIBUIDAS_UE = """
@@ -940,10 +971,74 @@ SQL_ATRIBUICOES_AULA = f"""
         END AS semestre,
         dtt.qt_hora_duracao AS duracao_turno,
         tt.cd_tipo_turno AS tipo_turno,
-        aa.dt_disponibilizacao_aulas AS dt_disponibilizacao_aulas_origem
+        aa.dt_disponibilizacao_aulas AS dt_disponibilizacao_aulas_origem,
+        sc.cd_registro_funcional AS codigo_rf,
+        CASE WHEN cbs.cd_cargo IN ({_PLACEHOLDERS_CARGO})
+            THEN 1 ELSE 0
+        END AS cargo_professor,
+        CASE
+            WHEN sc.cd_registro_funcional IS NOT NULL
+                AND aa.an_atribuicao IS NOT NULL
+                AND etapa.cd_etapa_ensino IS NOT NULL
+            THEN 1 ELSE 0
+        END AS tem_etapa_atribuida,
+        CASE
+            WHEN serie_grade.cd_serie_ensino IS NOT NULL
+                AND te.cd_tipo_turma IN (1, 3)
+                AND aa.dt_disponibilizacao_aulas IS NULL
+            THEN 1 ELSE 0
+        END AS tem_turma_atribuida,
+        CASE
+            WHEN aa.dt_disponibilizacao_aulas IS NOT NULL
+                AND cc.dt_cancelamento IS NULL
+                AND esc.tp_escola IN (1, 2, 3, 4, 16, 28, 31)
+                AND etapa_grade.cd_etapa_ensino IN (
+                    1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 17
+                )
+                AND EXISTS (
+                    SELECT 1
+                    FROM cargo c
+                    WHERE c.cd_cargo = cbs.cd_cargo
+                )
+                AND EXISTS (
+                    SELECT 1
+                    FROM unidade_administrativa ua
+                    WHERE ua.cd_unidade_administrativa =
+                        ue.cd_unidade_administrativa_referencia
+                        AND ua.tp_unidade_administrativa = 24
+                )
+                AND EXISTS (
+                    SELECT 1
+                    FROM tipo_unidade_educacao tue
+                    WHERE tue.tp_unidade_educacao = dre.tp_unidade_educacao
+                )
+                AND EXISTS (
+                    SELECT 1
+                    FROM tipo_escola tes
+                    WHERE tes.tp_escola = esc.tp_escola
+                )
+            THEN 1 ELSE 0
+        END AS tem_turma_disponibilizada,
+        serie_grade.sg_resumida_serie AS ano_serie_disponibilizada,
+        etapa_grade.cd_etapa_ensino AS codigo_etapa_ensino_grade,
+        -- O resumo funcional considera a unidade da aula, mesmo sem turma.
+        escola_aula.tp_escola AS tipo_escola_atribuicao,
+        unidade_aula.tp_unidade_educacao AS tipo_unidade_atribuicao,
+        CASE WHEN unidade_aula.cd_unidade_educacao IS NOT NULL
+             THEN 1 ELSE 0 END AS unidade_atribuicao_valida,
+        CASE WHEN cc.cd_componente_curricular IS NOT NULL
+                  AND cc.dt_cancelamento IS NULL
+             THEN 1 ELSE 0 END AS componente_ativo,
+        aa.dt_atribuicao_aula AS data_atribuicao_origem
     FROM atribuicao_aula aa
-    INNER JOIN v_cargo_base_cotic cbs
+    LEFT JOIN v_cadastro_unidade_educacao unidade_aula
+        ON unidade_aula.cd_unidade_educacao = aa.cd_unidade_educacao
+    LEFT JOIN escola escola_aula
+        ON escola_aula.cd_escola = aa.cd_unidade_educacao
+    LEFT JOIN v_cargo_base_cotic cbs
         ON cbs.cd_cargo_base_servidor = aa.cd_cargo_base_servidor
+    LEFT JOIN v_servidor_cotic sc
+        ON sc.cd_servidor = cbs.cd_servidor
     LEFT JOIN serie_turma_grade stg
         ON stg.cd_serie_grade = aa.cd_serie_grade
     LEFT JOIN turma_escola_grade_programa tegp
@@ -969,7 +1064,28 @@ SQL_ATRIBUICOES_AULA = f"""
     LEFT JOIN duracao_tipo_turno dtt
         ON dtt.cd_tipo_turno = tt.cd_tipo_turno
        AND dtt.cd_duracao = te.cd_duracao
-    WHERE cbs.cd_cargo IN ({_PLACEHOLDERS_CARGO})
+    -- Joins para consultas de turmas de turmas, pela série da grade.
+    LEFT JOIN escola_grade eg
+        ON eg.cd_escola_grade = stg.cd_escola_grade
+    LEFT JOIN grade g
+        ON g.cd_grade = eg.cd_grade
+        AND g.cd_grade = aa.cd_grade
+        AND stg.cd_turma_escola = te.cd_turma_escola
+        AND te.cd_escola = aa.cd_unidade_educacao
+        AND te.an_letivo = aa.an_atribuicao
+        AND sc.cd_registro_funcional IS NOT NULL
+        AND cc.cd_componente_curricular IS NOT NULL
+        AND aa.dt_cancelamento IS NULL
+        AND EXISTS (
+            SELECT 1
+            FROM serie_turma_escola ste
+            WHERE ste.cd_turma_escola = te.cd_turma_escola
+        )
+    LEFT JOIN serie_ensino serie_grade
+        ON serie_grade.cd_serie_ensino = g.cd_serie_ensino
+    LEFT JOIN etapa_ensino etapa_grade
+        ON etapa_grade.cd_etapa_ensino = serie_grade.cd_etapa_ensino
+    WHERE aa.cd_cargo_base_servidor IS NOT NULL
       /*FILTRO_ANO_LETIVO_ATRIBUICAO_AULA*/
 """
 
@@ -1452,4 +1568,78 @@ SQL_FUNCIONARIO_SISTEMA_PERFIL = """
           AND G.sis_id IN (1000, 1007)
     ) AS Funcionarios
     GROUP BY login, perfil, sis_id;
+"""
+
+# Cada ramo preserva as linhas da origem, sem multiplicar lotações por
+# funções, sobrepostos ou laudos. A carga independe das atribuições de aula.
+SQL_SERVIDOR_VINCULO = """
+    WITH vinculos AS (
+        SELECT b.cd_cargo_base_servidor AS cargo_base_id,
+               'cargo_base' AS origem, NULL AS codigo_ue, b.dt_posse AS inicio,
+               b.dt_fim_nomeacao AS fim, b.dt_cancelamento AS cancelamento,
+               NULL AS sobreposto_id, NULL AS cargo_sobreposto,
+               NULL AS codigo_funcao, NULL AS codigo_laudo, NULL AS tipo_laudo
+        FROM v_cargo_base_cotic b
+
+        UNION ALL
+
+        SELECT l.cd_cargo_base_servidor, 'lotacao', l.cd_unidade_educacao,
+               l.dt_inicio, l.dt_fim, l.dt_cancelamento,
+               NULL, NULL, NULL, NULL, NULL
+        FROM lotacao_servidor l
+
+        UNION ALL
+
+        SELECT s.cd_cargo_base_servidor, 'cargo_sobreposto',
+               s.cd_unidade_local_servico, NULL, s.dt_fim_cargo_sobreposto,
+               s.dt_cancelamento, s.cd_cargo_sobreposto_servidor, s.cd_cargo,
+               NULL, NULL, NULL
+        FROM cargo_sobreposto_servidor s
+        WHERE s.dt_fim_cargo_sobreposto IS NULL
+           OR s.dt_fim_cargo_sobreposto > GETDATE()
+
+        UNION ALL
+
+        SELECT f.cd_cargo_base_servidor, 'funcao_atividade',
+               f.cd_unidade_local_servico, f.dt_designacao,
+               f.dt_fim_funcao_atividade, f.dt_cancelamento,
+               NULL, NULL, f.cd_tipo_funcao, NULL, NULL
+        FROM funcao_atividade_cargo_servidor f
+        WHERE f.dt_fim_funcao_atividade IS NULL
+           OR f.dt_fim_funcao_atividade >= '20140101'
+
+        UNION ALL
+
+        SELECT m.cd_cargo_base_servidor, 'laudo', NULL, m.dt_inicio,
+               m.dt_publicacao_doc_cessacao_laudo, NULL,
+               NULL, NULL, NULL, m.cd_laudo_medico, m.cd_tipo_laudo
+        FROM laudo_medico m
+    )
+    SELECT s.cd_servidor AS codigo_servidor,
+           s.cd_registro_funcional AS codigo_rf,
+           s.nm_pessoa AS nome, s.cd_cpf_pessoa AS cpf, v.cargo_base_id,
+           COALESCE(v.cargo_sobreposto, b.cd_cargo) AS codigo_cargo,
+           CASE WHEN c.cd_cargo IS NULL THEN 0 ELSE 1 END AS cargo_valido,
+           v.origem, v.codigo_ue, e.tp_escola AS tipo_escola,
+           u.tp_unidade_educacao AS tipo_unidade,
+           CASE WHEN u.cd_unidade_educacao IS NULL THEN 0 ELSE 1 END
+               AS unidade_valida,
+           CASE WHEN v.origem = 'funcao_atividade' AND EXISTS (
+               SELECT 1
+               FROM v_cadastro_unidade_educacao ref
+               WHERE ref.tp_unidade_educacao = 3
+                 AND ref.cd_unidade_educacao =
+                     CONCAT(SUBSTRING(v.codigo_ue, 1, 5), '0')
+           ) THEN 1 ELSE 0 END AS tem_referencia_tipo_3,
+           v.inicio, v.fim, v.cancelamento,
+           v.sobreposto_id AS cargo_sobreposto_id,
+           v.codigo_funcao, v.codigo_laudo, v.tipo_laudo
+    FROM vinculos v
+    INNER JOIN v_cargo_base_cotic b
+        ON b.cd_cargo_base_servidor = v.cargo_base_id
+    INNER JOIN v_servidor_cotic s ON s.cd_servidor = b.cd_servidor
+    LEFT JOIN cargo c ON c.cd_cargo = COALESCE(v.cargo_sobreposto, b.cd_cargo)
+    LEFT JOIN v_cadastro_unidade_educacao u
+        ON u.cd_unidade_educacao = v.codigo_ue
+    LEFT JOIN escola e ON e.cd_escola = v.codigo_ue
 """

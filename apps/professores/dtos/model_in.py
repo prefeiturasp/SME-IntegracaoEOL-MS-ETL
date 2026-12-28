@@ -1,13 +1,17 @@
 """DTOs de entrada para o domínio Professores."""
 
 from dataclasses import dataclass
+from datetime import date, datetime, time
 from typing import TYPE_CHECKING, Any
+
+from apps.core.libs.helpers import make_aware, str_value_or_none, strip_str
 
 if TYPE_CHECKING:
     from apps.professores.dtos.model_out import (
         AtribuicaoAulaOut,
         AtribuicaoExternoOut,
         CargoBaseServidorOut,
+        CargoConcursoOut,
         CargoOut,
         CargoSobrepostoServidorOut,
         ContratoExternoOut,
@@ -24,8 +28,23 @@ if TYPE_CHECKING:
         PessoaOut,
         ProfessorEscolaAnoOut,
         ProfessorOut,
+        ServidorVinculoOut,
         TurmaAtribuidaUeOut,
     )
+
+
+def _data_hora_eol(data: date | datetime | str | None) -> datetime | None:
+    """Normalize a data do EOL para um instante no fuso da aplicação.
+
+    Args:
+        data: Data ou instante da origem.
+
+    Returns:
+        Instante normalizado ou None quando ausente.
+    """
+    if isinstance(data, date) and not isinstance(data, datetime):
+        data = datetime.combine(data, time.min)
+    return make_aware(data)
 
 
 @dataclass(slots=True)
@@ -75,6 +94,27 @@ class CargoIn:
             codigo_cargo=self.cd_cargo,
             nome_cargo=self.dc_cargo,
             dt_cancelamento=self.dt_cancelamento,
+        )
+
+
+@dataclass(slots=True)
+class CargoConcursoIn:
+    """Linha da consulta de cargos de concurso do EOL."""
+
+    codigo: int
+    descricao: str | None
+    numero_processo: int
+    cargo: int
+
+    def to_domain(self) -> "CargoConcursoOut":
+        """Retorna os dados do concurso para persistência."""
+        from apps.professores.dtos.model_out import CargoConcursoOut
+
+        return CargoConcursoOut(
+            codigo=self.codigo,
+            descricao=self.descricao,
+            numero_processo=self.numero_processo,
+            cargo=self.cargo,
         )
 
 
@@ -505,6 +545,11 @@ class ContratoExternoIn:
     cd_unidade_educacao: Any
     dt_cancelamento: Any
     cd_motivo_desligamento_externo: Any
+    cd_funcao_externo: Any
+    dc_funcao_externo: Any
+    dc_tipo_funcionario_externo: Any
+    tp_unidade_educacao: Any
+    tp_escola: Any
 
     def to_domain(self) -> "ContratoExternoOut":
         """Retorna dados normalizados do contrato externo.
@@ -521,6 +566,11 @@ class ContratoExternoIn:
             codigo_unidade_educacao=str(self.cd_unidade_educacao).strip(),
             dt_cancelamento=self.dt_cancelamento,
             codigo_motivo_desligamento=self.cd_motivo_desligamento_externo,
+            codigo_funcao_externo=self.cd_funcao_externo,
+            dc_funcao_externo=self.dc_funcao_externo,
+            dc_tipo_funcionario_externo=self.dc_tipo_funcionario_externo,
+            codigo_tipo_ue=self.tp_unidade_educacao,
+            codigo_tipo_escola=self.tp_escola,
         )
 
 
@@ -559,6 +609,18 @@ class AtribuicaoAulaIn:
     duracao_turno: Any
     tipo_turno: Any
     dt_disponibilizacao_aulas_origem: Any = None
+    codigo_rf: Any = None
+    cargo_professor: bool = True
+    tem_etapa_atribuida: bool = False
+    tem_turma_atribuida: bool = False
+    tem_turma_disponibilizada: bool = False
+    ano_serie_disponibilizada: Any = None
+    codigo_etapa_ensino_grade: int | None = None
+    tipo_escola_atribuicao: int | None = None
+    tipo_unidade_atribuicao: int | None = None
+    unidade_atribuicao_valida: bool | None = None
+    componente_ativo: bool | None = None
+    data_atribuicao_origem: datetime | None = None
 
     def to_domain(self) -> "AtribuicaoAulaOut":
         """Retorna dados normalizados da atribuição de aula.
@@ -571,7 +633,11 @@ class AtribuicaoAulaIn:
         return AtribuicaoAulaOut(
             id=self.cd_atribuicao_aula,
             cargo_base_id=self.cd_cargo_base_servidor,
-            codigo_unidade_educacao=str(self.cd_unidade_educacao).strip(),
+            codigo_unidade_educacao=(
+                str(self.cd_unidade_educacao).strip()
+                if self.cd_unidade_educacao is not None
+                else None
+            ),
             codigo_turma_escola=self.cd_turma_escola,
             descricao_turma_escola=self.dc_turma_escola,
             codigo_turma_escola_grade_programa=(
@@ -604,6 +670,30 @@ class AtribuicaoAulaIn:
             semestre=self.semestre,
             duracao_turno=self.duracao_turno,
             tipo_turno=self.tipo_turno,
+            codigo_rf=str_value_or_none(self.codigo_rf),
+            cargo_professor=bool(self.cargo_professor),
+            tem_etapa_atribuida=bool(self.tem_etapa_atribuida),
+            tem_turma_atribuida=bool(self.tem_turma_atribuida),
+            tem_turma_disponibilizada=bool(self.tem_turma_disponibilizada),
+            ano_serie_disponibilizada=strip_str(
+                self.ano_serie_disponibilizada
+            ),
+            codigo_etapa_ensino_grade=self.codigo_etapa_ensino_grade,
+            tipo_escola_atribuicao=self.tipo_escola_atribuicao,
+            tipo_unidade_atribuicao=self.tipo_unidade_atribuicao,
+            unidade_atribuicao_valida=self.unidade_atribuicao_valida,
+            componente_ativo=self.componente_ativo,
+            data_atribuicao_origem=_data_hora_eol(self.data_atribuicao_origem),
+            data_inicio_atribuicao=(
+                _data_hora_eol(self.dt_atribuicao_aula)
+                if self.tem_turma_atribuida
+                else None
+            ),
+            data_fim_turma=(
+                _data_hora_eol(self.dt_fim_turma)
+                if self.tem_turma_atribuida
+                else None
+            ),
         )
 
 
@@ -846,4 +936,61 @@ class DisciplinaTurmaAtribuidaUeIn:
             tipo_escola=self.tipo_escola,
             cargo=self.cargo,
             cargo_sobreposto=self.cargo_sobreposto,
+        )
+
+
+@dataclass(slots=True)
+class ServidorVinculoIn:
+    """Linha da consulta consolidada de vínculos do EOL."""
+
+    codigo_servidor: int
+    codigo_rf: str | None
+    nome: str
+    cpf: str | None
+    cargo_base_id: int
+    codigo_cargo: int | None
+    cargo_valido: bool
+    origem: str
+    codigo_ue: str | None
+    tipo_escola: int | None
+    tipo_unidade: int | None
+    unidade_valida: bool
+    tem_referencia_tipo_3: bool
+    inicio: datetime | None
+    fim: datetime | None
+    cancelamento: datetime | None
+    cargo_sobreposto_id: int | None
+    codigo_funcao: int | None
+    codigo_laudo: int | None
+    tipo_laudo: str | None
+
+    def to_domain(self) -> "ServidorVinculoOut":
+        """Preserva identificadores e normaliza datas e espaços da origem.
+
+        Returns:
+            Vínculo com datas no fuso horário configurado para o EOL.
+        """
+        from apps.professores.dtos.model_out import ServidorVinculoOut
+
+        return ServidorVinculoOut(
+            codigo_servidor=self.codigo_servidor,
+            codigo_rf=strip_str(str_value_or_none(self.codigo_rf)),
+            nome=self.nome or "",
+            cpf=strip_str(str_value_or_none(self.cpf)),
+            cargo_base_id=self.cargo_base_id,
+            codigo_cargo=self.codigo_cargo,
+            cargo_valido=self.cargo_valido,
+            origem=self.origem,
+            codigo_ue=strip_str(str_value_or_none(self.codigo_ue)),
+            tipo_escola=self.tipo_escola,
+            tipo_unidade=self.tipo_unidade,
+            unidade_valida=self.unidade_valida,
+            tem_referencia_tipo_3=bool(self.tem_referencia_tipo_3),
+            inicio=_data_hora_eol(self.inicio),
+            fim=_data_hora_eol(self.fim),
+            cancelamento=_data_hora_eol(self.cancelamento),
+            cargo_sobreposto_id=self.cargo_sobreposto_id,
+            codigo_funcao=self.codigo_funcao,
+            codigo_laudo=self.codigo_laudo,
+            tipo_laudo=strip_str(self.tipo_laudo),
         )
