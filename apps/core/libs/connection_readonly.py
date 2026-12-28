@@ -4,7 +4,7 @@ import logging
 import os
 import time
 from collections.abc import Iterator
-from typing import Any, cast
+from typing import Any
 
 from django.conf import settings
 from django.db import connections
@@ -74,53 +74,66 @@ class ReadOnlySQLServerConnectionFactory:
         """Retorna uma conexao utilizando o alias configurado."""
         return connections[self.db_alias]
 
+    def _descartar_conexao_invalida(self, exc: Exception) -> bool:
+        """Fecha a conexão quando o erro exige reconexão.
+
+        Args:
+            exc: Erro recebido durante a leitura.
+
+        Returns:
+            True se a conexão foi descartada.
+        """
+        if not _eh_erro_conexao(exc):
+            return False
+        connections[self.db_alias].close()
+        return True
+
     def executar_consulta(
         self,
         sql: str,
         parametros: list | dict | None = None,
         chunk_size: int | None = None,
     ) -> list[tuple[Any, ...]]:
-        """Executa uma consulta e retorna lista de tuplas com resultados.
+        """Lê o resultado completo da consulta em lotes.
 
-        Usa fetchmany em vez de fetchall para evitar que a conexão TCP
-        seja resetada pelo SQL Server durante transferências longas.
+        Args:
+            sql: Consulta de leitura.
+            parametros: Valores dos parâmetros da consulta.
+            chunk_size: Quantidade de registros por lote.
+
+        Returns:
+            Registros na ordem da consulta.
+
+        Raises:
+            Exception: Se a execução ou a leitura da consulta falhar.
         """
-        parametros = parametros or {}
         chunk_size = chunk_size or self.chunk_size
 
         try:
             with self.obter_conexao().cursor() as cursor:
                 if parametros:
-                    params_tuple = (
+                    valores = (
                         tuple(parametros)
                         if isinstance(parametros, list)
                         else parametros
                     )
-                    cursor.execute(sql, params_tuple)
+                    cursor.execute(sql, valores)
                 else:
                     cursor.execute(sql)
 
                 rows: list[tuple[Any, ...]] = []
-                while True:
-                    lote = cursor.fetchmany(chunk_size)
-                    if not lote:
-                        break
+                while lote := cursor.fetchmany(chunk_size):
                     rows.extend(lote)
                     logger.info(
                         "[%s] fetch: %d registros carregados",
                         self.db_alias,
                         len(rows),
                     )
-                return cast(list[tuple[Any, ...]], rows)
+                return rows
 
         except Exception as exc:
-            if _eh_erro_conexao(exc):
-                connections[self.db_alias].close()
-            erro_str = str(exc).lower()
-            if (
-                "no such table" in erro_str
-                or "invalid object name" in erro_str
-            ):
+            self._descartar_conexao_invalida(exc)
+            if _eh_tabela_inexistente(exc):
                 logger.warning(
                     "[%s] Tabela não encontrada na origem: %s",
                     self.db_alias,
@@ -175,11 +188,8 @@ class ReadOnlySQLServerConnectionFactory:
                         exc,
                     )
                     raise
-                desconectado = _eh_erro_conexao(exc)
-                if desconectado:
-                    connections[self.db_alias].close()
                 if (
-                    not desconectado
+                    not self._descartar_conexao_invalida(exc)
                     or entregou_lote
                     or tentativa >= _MAX_RETRY_CONEXAO
                 ):
