@@ -39,7 +39,9 @@ class RepositorioAuditoriaPostgres:
         mensagem_erro: str | None = None,
     ) -> None:
         """Finaliza execucao com status final."""
-        EtlExecucao.objects.filter(id_execucao=id_execucao).update(
+        EtlExecucao.objects.filter(id_execucao=id_execucao).exclude(
+            situacao="cancelado"
+        ).update(
             situacao=situacao,
             finalizado_em=timezone.now(),
             mensagem_erro=mensagem_erro,
@@ -185,6 +187,14 @@ class RepositorioAuditoriaPostgres:
         sucesso: bool,
     ) -> None:
         """Atualiza checkpoint do dominio com upsert transacional."""
+        situacao = (
+            EtlExecucao.objects.select_for_update()
+            .filter(id_execucao=ultimo_id_execucao)
+            .values_list("situacao", flat=True)
+            .first()
+        )
+        if situacao == "cancelado":
+            return
         (
             checkpoint,
             criado,
@@ -222,6 +232,24 @@ class RepositorioAuditoriaPostgres:
             dominio=dominio.lower(),
             ultima_situacao__in=("em_execucao", "em_andamento"),
         ).update(ultima_situacao="interrompido")
+        return atualizados > 0
+
+    def marcar_checkpoint_cancelado(
+        self, dominio: str, id_execucao: UUID
+    ) -> bool:
+        """Cancela o checkpoint se ele ainda pertence à execução.
+
+        Args:
+            dominio: Domínio da carga.
+            id_execucao: Identificador da execução cancelada.
+
+        Returns:
+            True se o checkpoint foi atualizado.
+        """
+        atualizados: int = EtlCheckpointDominio.objects.filter(
+            dominio=dominio.lower(),
+            ultimo_id_execucao=id_execucao,
+        ).update(ultima_situacao="cancelado", atualizado_em=timezone.now())
         return atualizados > 0
 
     def upsert_bulk_hashes(
