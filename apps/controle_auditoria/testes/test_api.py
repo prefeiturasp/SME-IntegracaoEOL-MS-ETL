@@ -417,6 +417,102 @@ class ViewsApiControleAuditoriaTestCase(TestCase):
         self.assertEqual(execucao.situacao, "cancelado")
         self.assertIsNotNone(execucao.finalizado_em)
 
+    @patch("apps.controle_auditoria.api.views.aplicacao_celery")
+    def test_deve_cancelar_execucao_e_revogar_task_celery(
+        self, celery_mock: Any
+    ) -> None:
+        """DELETE cancela execução, task Celery e checkpoint."""
+        exec_id = uuid4()
+        task_id = "task-cancelar"
+        EtlExecucao.objects.create(
+            id_execucao=exec_id,
+            dominio="professores",
+            situacao="em_execucao",
+            iniciado_em=timezone.now(),
+            parametros={"disparo": {"celery_task_id": task_id}},
+        )
+        EtlCheckpointDominio.objects.create(
+            dominio="professores",
+            ultimo_id_execucao=exec_id,
+            ultima_pagina=17,
+            token_parada="0",
+            indice_sincronizacao="funcionario_conecta_formacao",
+            ultima_situacao="em_execucao",
+        )
+
+        resposta = self.client.delete(
+            f"/api/v1/execucoes/{exec_id}/", **self.headers
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertTrue(resposta.json()["celery"]["revogacao_solicitada"])
+        self.assertTrue(resposta.json()["checkpoint_cancelado"])
+        celery_mock.control.revoke.assert_called_once_with(
+            task_id,
+            terminate=True,
+            signal="SIGKILL",
+        )
+        execucao = EtlExecucao.objects.get(id_execucao=exec_id)
+        self.assertEqual(execucao.situacao, "cancelado")
+        checkpoint = EtlCheckpointDominio.objects.get(dominio="professores")
+        self.assertEqual(checkpoint.ultima_situacao, "cancelado")
+
+    @patch("apps.controle_auditoria.api.views.aplicacao_celery")
+    def test_falha_ao_revogar_permite_nova_tentativa(
+        self, celery_mock: Any
+    ) -> None:
+        """Preserva a execução e o checkpoint se o envio falhar."""
+        execucao = EtlExecucao.objects.create(
+            id_execucao=uuid4(),
+            dominio="professores",
+            situacao="em_execucao",
+            iniciado_em=timezone.now(),
+            parametros={"disparo": {"celery_task_id": "task-1"}},
+        )
+        checkpoint = EtlCheckpointDominio.objects.create(
+            dominio=execucao.dominio,
+            ultimo_id_execucao=execucao.id_execucao,
+            ultima_situacao="parcial",
+        )
+        celery_mock.control.revoke.side_effect = ConnectionError("interno")
+        url = f"/api/v1/execucoes/{execucao.id_execucao}/"
+        resposta = self.client.delete(url, **self.headers)
+        self.assertEqual(resposta.status_code, 503)
+        self.assertNotIn("interno", resposta.json()["erro"])
+        execucao.refresh_from_db()
+        checkpoint.refresh_from_db()
+        self.assertEqual(execucao.situacao, "em_execucao")
+        self.assertEqual(checkpoint.ultima_situacao, "parcial")
+        celery_mock.control.revoke.side_effect = None
+        nova_tentativa = self.client.delete(url, **self.headers)
+        self.assertEqual(nova_tentativa.status_code, 200)
+
+    @patch("apps.controle_auditoria.api.views.aplicacao_celery")
+    def test_sem_task_preserva_checkpoint_de_outra_execucao(
+        self, celery_mock: Any
+    ) -> None:
+        """Restringe o cancelamento à execução solicitada."""
+        execucao = EtlExecucao.objects.create(
+            id_execucao=uuid4(),
+            dominio="professores",
+            situacao="em_andamento",
+            iniciado_em=timezone.now(),
+        )
+        checkpoint = EtlCheckpointDominio.objects.create(
+            dominio=execucao.dominio,
+            ultimo_id_execucao=uuid4(),
+            ultima_situacao="parcial",
+        )
+        resposta = self.client.delete(
+            f"/api/v1/execucoes/{execucao.id_execucao}/", **self.headers
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertFalse(resposta.json()["celery"]["revogacao_solicitada"])
+        self.assertFalse(resposta.json()["checkpoint_cancelado"])
+        celery_mock.control.revoke.assert_not_called()
+        checkpoint.refresh_from_db()
+        self.assertEqual(checkpoint.ultima_situacao, "parcial")
+
     def test_deve_retornar_409_ao_cancelar_execucao_finalizada(self) -> None:
         """DELETE retorna 409 quando execução já está finalizada."""
         exec_id = uuid4()
