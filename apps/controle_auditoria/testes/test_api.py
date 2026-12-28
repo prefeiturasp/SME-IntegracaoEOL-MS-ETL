@@ -478,9 +478,15 @@ class ViewsApiControleAuditoriaTestCase(TestCase):
         self, celery_mock: Any
     ) -> None:
         """Limpeza marca em_execucao sem heartbeat recente."""
-        celery_mock.control.inspect.return_value.active.return_value = {}
-        celery_mock.control.inspect.return_value.reserved.return_value = {}
-        celery_mock.control.inspect.return_value.scheduled.return_value = {}
+        celery_mock.control.inspect.return_value.active.return_value = {
+            "worker@1": []
+        }
+        celery_mock.control.inspect.return_value.reserved.return_value = {
+            "worker@1": []
+        }
+        celery_mock.control.inspect.return_value.scheduled.return_value = {
+            "worker@1": []
+        }
         id_exec = uuid4()
         EtlExecucao.objects.create(
             id_execucao=id_exec,
@@ -507,9 +513,15 @@ class ViewsApiControleAuditoriaTestCase(TestCase):
         self, celery_mock: Any
     ) -> None:
         """Limpeza usa Celery como fonte da verdade, não janela de tempo."""
-        celery_mock.control.inspect.return_value.active.return_value = {}
-        celery_mock.control.inspect.return_value.reserved.return_value = {}
-        celery_mock.control.inspect.return_value.scheduled.return_value = {}
+        celery_mock.control.inspect.return_value.active.return_value = {
+            "worker@1": []
+        }
+        celery_mock.control.inspect.return_value.reserved.return_value = {
+            "worker@1": []
+        }
+        celery_mock.control.inspect.return_value.scheduled.return_value = {
+            "worker@1": []
+        }
         id_exec = uuid4()
         EtlExecucao.objects.create(
             id_execucao=id_exec,
@@ -549,8 +561,12 @@ class ViewsApiControleAuditoriaTestCase(TestCase):
         celery_mock.control.inspect.return_value.active.return_value = {
             "worker@1": [{"id": task_id, "name": "etl.executar_dominio"}]
         }
-        celery_mock.control.inspect.return_value.reserved.return_value = {}
-        celery_mock.control.inspect.return_value.scheduled.return_value = {}
+        celery_mock.control.inspect.return_value.reserved.return_value = {
+            "worker@1": []
+        }
+        celery_mock.control.inspect.return_value.scheduled.return_value = {
+            "worker@1": []
+        }
         id_exec = uuid4()
         EtlExecucao.objects.create(
             id_execucao=id_exec,
@@ -585,22 +601,26 @@ class ViewsApiControleAuditoriaTestCase(TestCase):
         self.assertEqual(execucao.situacao, "em_execucao")
 
     @patch("apps.controle_auditoria.api.views.aplicacao_celery")
-    def test_deve_interromper_task_viva_sem_heartbeat(
+    def test_deve_preservar_task_viva_sem_heartbeat(
         self, celery_mock: Any
     ) -> None:
-        """Limpeza interrompe task viva sem progresso recente."""
+        """Limpeza preserva task viva sem progresso recente."""
         task_id = "task-travada"
         celery_mock.control.inspect.return_value.active.return_value = {
             "worker@1": [{"id": task_id, "name": "etl.executar_dominio"}]
         }
-        celery_mock.control.inspect.return_value.reserved.return_value = {}
-        celery_mock.control.inspect.return_value.scheduled.return_value = {}
+        celery_mock.control.inspect.return_value.reserved.return_value = {
+            "worker@1": []
+        }
+        celery_mock.control.inspect.return_value.scheduled.return_value = {
+            "worker@1": []
+        }
         id_exec = uuid4()
         EtlExecucao.objects.create(
             id_execucao=id_exec,
             dominio="professores",
             situacao="em_execucao",
-            iniciado_em=timezone.now() - timedelta(hours=3),
+            iniciado_em=timezone.now() - timedelta(hours=4),
             parametros={"disparo": {"celery_task_id": task_id}},
         )
         progresso = EtlProgressoExecucao.objects.create(
@@ -612,7 +632,7 @@ class ViewsApiControleAuditoriaTestCase(TestCase):
             etapa="processando_chunk",
         )
         EtlProgressoExecucao.objects.filter(pk=progresso.pk).update(
-            atualizado_em=timezone.now() - timedelta(hours=3)
+            atualizado_em=timezone.now() - timedelta(hours=4)
         )
 
         resposta = self.client.post(
@@ -623,13 +643,13 @@ class ViewsApiControleAuditoriaTestCase(TestCase):
         )
 
         self.assertEqual(resposta.status_code, 200)
-        self.assertEqual(resposta.json()["total_interrompido"], 1)
+        self.assertEqual(resposta.json()["total_interrompido"], 0)
         self.assertEqual(
             resposta.json()["itens"][0]["motivo"],
             "task_celery_viva_sem_heartbeat",
         )
         execucao = EtlExecucao.objects.get(id_execucao=id_exec)
-        self.assertEqual(execucao.situacao, "interrompido")
+        self.assertEqual(execucao.situacao, "em_execucao")
 
     @patch("apps.controle_auditoria.api.views.aplicacao_celery")
     def test_nao_deve_limpar_orfas_sem_resposta_do_celery(
@@ -663,9 +683,15 @@ class ViewsApiControleAuditoriaTestCase(TestCase):
         self, celery_mock: Any
     ) -> None:
         """Órfã libera o checkpoint para o --continuar retomar a fase."""
-        celery_mock.control.inspect.return_value.active.return_value = {}
-        celery_mock.control.inspect.return_value.reserved.return_value = {}
-        celery_mock.control.inspect.return_value.scheduled.return_value = {}
+        celery_mock.control.inspect.return_value.active.return_value = {
+            "worker@1": []
+        }
+        celery_mock.control.inspect.return_value.reserved.return_value = {
+            "worker@1": []
+        }
+        celery_mock.control.inspect.return_value.scheduled.return_value = {
+            "worker@1": []
+        }
         id_exec = uuid4()
         EtlExecucao.objects.create(
             id_execucao=id_exec,
