@@ -1,24 +1,7 @@
 # SME-IntegracaoEOL-MS-ETL
 
-Documentação técnica completa baseada na **estrutura atual do código**, com foco nos domínios ETL, roteamento de bancos e controle/auditoria.
-
----
-
-## Escopo desta documentação
-
-Esta documentação foi produzida a partir da leitura dos arquivos atuais do projeto, incluindo:
-
-- `apps/professores/models.py`
-- `apps/professores/services.py`
-- `apps/professores/management/commands/etl_professores.py`
-- `apps/controle_auditoria/models.py`
-- `apps/controle_auditoria/libs/repositorio_auditoria.py`
-- `apps/controle_auditoria/libs/tasks.py`
-- `apps/controle_auditoria/api/*`
-- `config/db_router.py`
-- `config/settings.py`
-
----
+O ETL extrai dados do EOL, atualiza as bases dos domínios pedagógicos e
+registra o progresso das cargas para auditoria e retomada.
 
 ## Arquitetura geral
 

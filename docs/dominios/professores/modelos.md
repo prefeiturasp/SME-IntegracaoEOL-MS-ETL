@@ -383,44 +383,24 @@ expansão de planejamento por regência permanece fora deste modelo.
 
 ---
 
-### UsuarioEolServidor
+### ServidorVinculo
 
-- **db_table:** `usuario_eol_servidor`
-- **Fonte EOL:** `v_servidor_cotic` e vínculos funcionais
-- **Estratégia:** full_refresh
+A tabela `servidor_vinculo` permite buscar por `codigo_servidor`, `codigo_rf` ou
+`cpf`. O campo `cargo_base_id` identifica a nomeação no EOL e
+relaciona as origens e as aulas sem depender do ID gerado a cada recarga.
 
-| Campo | Tipo | Detalhes |
-|---|---|---|
-| `id` | `BigAutoField` | Chave primária gerada |
-| `codigo_rf` | `CharField` | max_length=7; null=True |
-| `nome` | `CharField` | max_length=70; null=True |
-| `cpf` | `CharField` | max_length=11; null=True |
-| `codigo_servidor` | `IntegerField` | Código do servidor no EOL |
-| `tipo_laudo` | `CharField` | max_length=1; null=True |
-| `data_cessacao_laudo` | `DateTimeField` | null=True |
-| `cargo_id` | `IntegerField` | Identificador do cargo base |
-| `codigo_cargo_sobreposto_referencia` | `IntegerField` | null=True |
-| `cargo_base_id` | `IntegerField` | Identificador do cargo base |
-| `codigo_componente_curricular` | `IntegerField` | null=True |
-| `tipo_escola_cargo_base` | `IntegerField` | null=True |
-| `data_atribuicao` | `DateTimeField` | null=True |
-| `cargo_base` | `IntegerField` | Código do cargo base |
-| `tipo_unidade_educacao_base` | `IntegerField` | null=True |
-| `cargo_sobreposto_id` | `IntegerField` | null=True |
-| `cargo_sobreposto_objeto_id` | `IntegerField` | null=True |
-| `tipo_escola_cargo_sobreposto` | `IntegerField` | null=True |
-| `codigo_cargo_sobreposto` | `IntegerField` | null=True |
-| `tipo_unidade_educacao_sobre` | `IntegerField` | null=True |
-| `codigo_funcao_atividade` | `IntegerField` | null=True |
-| `tipo_escola_funcao_atividade` | `IntegerField` | null=True |
-| `tipo_unidade_educacao_funcao_atividade` | `IntegerField` | null=True |
+| Origem | Informação da linha |
+|---|---|
+| `cargo_base` | Cargo de origem, posse, fim e cancelamento da nomeação |
+| `lotacao` | Unidade, início, fim e cancelamento da lotação |
+| `cargo_sobreposto` | Identificador, cargo, unidade e término do sobreposto |
+| `funcao_atividade` | Tipo de função, unidade, designação, término e cancelamento |
+| `laudo` | Identificador, tipo, início e publicação da cessação |
 
-Índice: `codigo_servidor` (`idx_ues_codigo_servidor`).
+Na função atividade, `tem_referencia_tipo_3` indica se existe uma unidade
+de referência de tipo 3 além da informação da unidade direta.
 
-A tabela não possui relacionamentos por chave estrangeira ou restrições
-de unicidade por servidor e cargo. Preserva a cardinalidade dos
-registros distintos retornados pela consulta de origem.
-
-Alimenta a consulta de usuários EOL por código do servidor,
-disponibilizando dados pessoais, cargos, atribuições, funções de
-atividade e informações de laudo.
+Em `atribuicao_aula`, os campos `tipo_escola_atribuicao`,
+`tipo_unidade_atribuicao` e `unidade_atribuicao_valida` descrevem a
+unidade da aula. `componente_ativo` indica componente cadastrado e sem
+cancelamento. `data_atribuicao_origem` mantém o horário mesmo sem turma.

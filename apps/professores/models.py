@@ -722,6 +722,12 @@ class AtribuicaoAula(models.Model):
         max_length=10, null=True, blank=True
     )
     codigo_etapa_ensino_grade = models.IntegerField(null=True, blank=True)
+    # A unidade da atribuição pode ser diferente da escola da turma.
+    tipo_escola_atribuicao = models.IntegerField(null=True)
+    tipo_unidade_atribuicao = models.IntegerField(null=True)
+    unidade_atribuicao_valida = models.BooleanField(null=True)
+    componente_ativo = models.BooleanField(null=True)
+    data_atribuicao_origem = models.DateTimeField(null=True)
     data_inicio_atribuicao = models.DateTimeField(null=True, blank=True)
     data_fim_turma = models.DateTimeField(null=True, blank=True)
 
@@ -1094,65 +1100,34 @@ class AdministradorEscola(models.Model):
         return f"{self.rf_login} @ {self.codigo_ue}"
 
 
-class UsuarioEolServidor(models.Model):
-    """Dados do usuário EOL, cargos e funções de atividade."""
+class ServidorVinculo(models.Model):
+    """Registra uma origem de vínculo associada à nomeação do servidor."""
 
     id = models.BigAutoField(primary_key=True)
-
-    codigo_rf = models.CharField(
-        max_length=7, null=True, blank=True
-    )  # NOSONAR
-    nome = models.CharField(max_length=70, null=True, blank=True)  # NOSONAR
-    cpf = models.CharField(max_length=11, null=True, blank=True)  # NOSONAR
-    codigo_servidor = models.IntegerField()
-
-    tipo_laudo = models.CharField(
-        max_length=1, null=True, blank=True
-    )  # NOSONAR
-    data_cessacao_laudo = models.DateTimeField(null=True, blank=True)
-
-    cargo_id = models.IntegerField()
-    codigo_cargo_sobreposto_referencia = models.IntegerField(
-        null=True, blank=True
-    )
-    cargo_base_id = models.IntegerField()
-    codigo_componente_curricular = models.IntegerField(null=True, blank=True)
-    tipo_escola_cargo_base = models.IntegerField(null=True, blank=True)
-    data_atribuicao = models.DateTimeField(null=True, blank=True)
-    cargo_base = models.IntegerField()
-    tipo_unidade_educacao_base = models.IntegerField(null=True, blank=True)
-
-    cargo_sobreposto_id = models.IntegerField(null=True, blank=True)
-    cargo_sobreposto_objeto_id = models.IntegerField(null=True, blank=True)
-    tipo_escola_cargo_sobreposto = models.IntegerField(null=True, blank=True)
-    codigo_cargo_sobreposto = models.IntegerField(null=True, blank=True)
-    tipo_unidade_educacao_sobre = models.IntegerField(null=True, blank=True)
-
-    codigo_funcao_atividade = models.IntegerField(null=True, blank=True)
-    tipo_escola_funcao_atividade = models.IntegerField(null=True, blank=True)
-    tipo_unidade_educacao_funcao_atividade = models.IntegerField(
-        null=True, blank=True
-    )
+    codigo_servidor = models.IntegerField(db_index=True)
+    codigo_rf = models.CharField(max_length=20, null=True, db_index=True)
+    nome = models.CharField(max_length=200)
+    cpf = models.CharField(max_length=14, null=True, db_index=True)
+    cargo_base_id = models.BigIntegerField(db_index=True)
+    codigo_cargo = models.IntegerField(null=True)
+    cargo_valido = models.BooleanField()
+    origem = models.CharField(max_length=24)
+    codigo_ue = models.CharField(max_length=20, null=True)
+    tipo_escola = models.IntegerField(null=True)
+    tipo_unidade = models.IntegerField(null=True)
+    unidade_valida = models.BooleanField()
+    tem_referencia_tipo_3 = models.BooleanField(default=False)
+    inicio = models.DateTimeField(null=True)
+    fim = models.DateTimeField(null=True)
+    cancelamento = models.DateTimeField(null=True)
+    cargo_sobreposto_id = models.BigIntegerField(null=True)
+    codigo_funcao = models.IntegerField(null=True)
+    codigo_laudo = models.BigIntegerField(null=True)
+    tipo_laudo = models.CharField(max_length=1, null=True)
 
     class Meta:
-        app_label = "professores"
-        db_table = "usuario_eol_servidor"
-        verbose_name = "usuário EOL do servidor"
-        verbose_name_plural = "usuários EOL dos servidores"
-        indexes = [
-            models.Index(
-                fields=["codigo_servidor"],
-                name="idx_ues_codigo_servidor",
-            ),
-            models.Index(
-                fields=["codigo_rf"],
-                name="idx_ues_codigo_rf",
-            ),
-            models.Index(
-                fields=["cpf"],
-                name="idx_ues_cpf",
-            ),
-        ]
+        db_table = "servidor_vinculo"
 
     def __str__(self) -> str:
-        return f"{self.codigo_servidor} - {self.codigo_rf}"
+        """Identifica a nomeação e a origem do vínculo."""
+        return f"{self.cargo_base_id} - {self.origem}"

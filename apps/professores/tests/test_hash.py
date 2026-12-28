@@ -6,7 +6,7 @@ from django.test import TestCase
 
 from apps.controle_auditoria.models import EtlAuditoriaLinha
 from apps.core.libs.thread_processor import calcular_hash as _calcular_hash
-from apps.professores.services import _upsert_incremental
+from apps.professores.services.persistencia import _upsert_incremental
 
 
 class CalcularHashTest(TestCase):

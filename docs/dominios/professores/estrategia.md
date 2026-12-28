@@ -1,39 +1,38 @@
 # Estratégia por Tabela
 
-## Incremental (`_upsert_incremental`)
+## Carga incremental
 
-Usa `bulk_create(update_conflicts=True)` com controle de hash SHA-256 por linha.
-Apenas registros novos ou alterados são escritos.
+O ETL calcula o hash dos campos atualizáveis e confere a chave de destino.
+Grava registros novos, alterados ou ausentes na tabela de destino.
+A auditoria por linha usa `EtlAuditoriaLinha`.
 
-- `professor`
-- `pessoa`
-- `cargo_base_servidor`
-- `contrato_externo`
-- `atribuicao_aula`
-- `atribuicao_externo`
-- `funcionario_unidade_educacional`
+A estratégia se aplica a `professor`, `pessoa`, `cargo_base_servidor`,
+`contrato_externo`, `atribuicao_aula`, `atribuicao_externo`,
+`funcionario_unidade_educacional` e `funcionario_sistema_perfil`.
 
-## Full Refresh (`_full_refresh_por_lote`)
+## Recarga completa
 
-Faz `delete()` em todos os registros uma única vez, seguido de `bulk_create()` a cada lote recebido.
-Não usa transação global — a tabela fica temporariamente vazia durante a carga.
-Usado em tabelas sem chave natural estável para hash por linha.
+A recarga completa remove os registros de destino e insere os lotes lidos
+na origem. A [ordem de carga](ordem_carga.md) agrupa as tabelas por fase.
 
-- `cargo`
-- `cargo_concurso`
-- `lotacao_servidor`
-- `cargo_sobreposto_servidor`
-- `funcao_atividade_cargo_servidor`
-- `laudo_medico`
-- `usuario_eol_servidor`
+A tabela `servidor_vinculo` é substituída em uma transação. Uma falha
+preserva o conteúdo da última carga concluída. A retomada começa no
+primeiro lote dessa tabela. A gravação de `atribuicao_aula` é independente.
 
-## Regras do código
+## Professores por escola e ano
 
-- `_upsert_incremental` calcula hash com SHA-256 dos `update_fields`, consulta
-  `EtlAuditoriaLinha`, filtra apenas o que mudou e faz `bulk_create(update_conflicts=True)`.
-- `_full_refresh_por_lote` executa `delete()` global seguido de
-  `bulk_create()` por lote.
-- `popular_usuarios_eol` envolve a recarga completa de
-  `usuario_eol_servidor` em uma transação atômica.
-- O comando registra `modo_escrita` como `"upsert"` ou `"full_refresh"` em
-  `EtlExecucaoTabelaEscrita` com base na constante `_TABELAS_UPSERT`.
+Sem filtro anual, a carga substitui o conteúdo de `professor_escola_ano`.
+Com filtro, substitui apenas os anos solicitados e processa as escolas
+separadamente.
+
+## Organização dos serviços
+
+Os módulos ficam em `apps/professores/services/`.
+
+| Módulo | Responsabilidade |
+|---|---|
+| `etl_professores_service.py` | Coordena as fases e executa as cargas de cada tabela. |
+| `fases.py` | Define as consultas, os modelos, a ordem e a estratégia de escrita. |
+| `conversores.py` | Converte as linhas da origem para o formato de destino. |
+| `persistencia.py` | Grava lotes e mantém os hashes de controle. |
+| `execucao.py` | Acompanha as tabelas e os lotes durante a execução e a retomada. |
