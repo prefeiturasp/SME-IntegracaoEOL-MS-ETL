@@ -3,8 +3,6 @@
 import logging
 from collections.abc import Callable
 
-from django.db import transaction
-
 from apps.core.libs.base_etl_service import PhaseConfig
 from apps.core.libs.thread_processor import ThreadPoolProcessor
 from apps.eol_connection.libs.servico_eol import EOLService
@@ -53,6 +51,7 @@ from apps.professores.services.fases import (
 from apps.professores.services.persistencia import (
     _full_refresh,
     _full_refresh_por_lote,
+    _substituir_vinculos,
     _upsert_incremental,
 )
 
@@ -249,7 +248,12 @@ class EtlProfessoresService:
         """
         parametros = self._parametros_fase(config.nome)
         with ThreadPoolProcessor(prefixo_log=f"PROF:{config.nome}") as proc:
-            return _full_refresh_por_lote(
+            gravar = (
+                _substituir_vinculos
+                if config.nome == "servidor_vinculo"
+                else _full_refresh_por_lote
+            )
+            return gravar(
                 config.model_class,
                 (
                     [
@@ -695,8 +699,7 @@ class EtlProfessoresService:
         Returns:
             Quantidade de linhas gravadas no banco de professores.
         """
-        with transaction.atomic(using="professores_db"):
-            return self._popular_config("servidor_vinculo")
+        return self._popular_config("servidor_vinculo")
 
     def _fase_1(
         self,
