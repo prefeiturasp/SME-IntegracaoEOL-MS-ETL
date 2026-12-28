@@ -6,7 +6,7 @@ from typing import Any
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
-from django.db import connections
+from django.db import connections, transaction
 from django.db.models import OuterRef, QuerySet, Subquery
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
@@ -260,30 +260,24 @@ def _task_id_execucao(execucao: EtlExecucao) -> str:
     return str(disparo.get("celery_task_id") or "")
 
 
-def _revogar_task_celery(task_id: str) -> dict[str, Any]:
-    """Revoga e termina uma task Celery pelo id, quando informado."""
-    if not task_id:
-        return {"revogado": False, "motivo": "sem_task_id"}
+def _revogar_task_celery(task_id: str) -> bool:
+    """Solicita a revogação e a interrupção da tarefa no Celery.
 
+    Args:
+        task_id: Identificador registrado no disparo da execução.
+
+    Returns:
+        True se o comando foi enviado ao Celery.
+    """
     try:
         aplicacao_celery.control.revoke(
             task_id,
             terminate=True,
             signal="SIGKILL",
         )
-    except Exception as erro:
-        return {
-            "revogado": False,
-            "task_id": task_id,
-            "erro": str(erro),
-        }
-
-    return {
-        "revogado": True,
-        "task_id": task_id,
-        "terminate": True,
-        "signal": "SIGKILL",
-    }
+    except Exception:
+        return False
+    return True
 
 
 def _coletar_ids_tasks(payload: Any) -> set[str]:
@@ -506,26 +500,53 @@ class ExecucaoDetalheView(APIView):
     @extend_schema(
         summary="Cancelar execução",
         description=(
-            "Marca uma execução como cancelada. Útil para desbloquear "
-            "execuções presas em 'em_execucao'. Retorna 409 se a execução "
-            "já estiver finalizada (sucesso, erro ou cancelado)."
+            "Solicita a interrupção da tarefa no Celery e cancela a execução "
+            "e seu checkpoint. Sem ID de tarefa, o cancelamento se limita à "
+            "auditoria e ao checkpoint."
         ),
         responses={
             200: {
                 "type": "object",
-                "properties": {"cancelado": {"type": "string"}},
+                "properties": {
+                    "cancelado": {"type": "string", "format": "uuid"},
+                    "celery": {
+                        "type": "object",
+                        "properties": {
+                            "task_id": {"type": "string", "nullable": True},
+                            "revogacao_solicitada": {
+                                "type": "boolean",
+                                "description": (
+                                    "Indica o envio do comando. O término "
+                                    "da tarefa é assíncrono."
+                                ),
+                            },
+                        },
+                    },
+                    "checkpoint_cancelado": {"type": "boolean"},
+                },
             },
-            404: None,
-            409: {
-                "type": "object",
-                "properties": {"erro": {"type": "string"}},
-            },
+            404: OpenApiResponse(description="Execução não encontrada."),
+            409: OpenApiResponse(description="Execução já finalizada."),
+            503: OpenApiResponse(
+                description="Falha ao solicitar a revogação ao Celery."
+            ),
         },
     )
+    @transaction.atomic
     def delete(self, request: Request, id_execucao: str) -> Response:
-        """Cancela execução em andamento e tenta terminar a task Celery."""
+        """Cancela uma execução em andamento e seu checkpoint.
+
+        Args:
+            request: Requisição de cancelamento.
+            id_execucao: Identificador da execução.
+
+        Returns:
+            Resultado do cancelamento ou motivo da recusa.
+        """
         try:
-            execucao = EtlExecucao.objects.get(id_execucao=id_execucao)
+            execucao = EtlExecucao.objects.select_for_update().get(
+                id_execucao=id_execucao
+            )
         except EtlExecucao.DoesNotExist:
             return Response(
                 {"erro": "execução não encontrada"},
@@ -544,7 +565,11 @@ class ExecucaoDetalheView(APIView):
             )
 
         task_id = _task_id_execucao(execucao)
-        celery = _revogar_task_celery(task_id)
+        if task_id and not _revogar_task_celery(task_id):
+            return Response(
+                {"erro": "Falha ao solicitar a revogação ao Celery."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
 
         execucao.situacao = "cancelado"
         execucao.finalizado_em = timezone.now()
@@ -565,7 +590,10 @@ class ExecucaoDetalheView(APIView):
         return Response(
             {
                 "cancelado": str(execucao.id_execucao),
-                "celery": celery,
+                "celery": {
+                    "task_id": task_id or None,
+                    "revogacao_solicitada": bool(task_id),
+                },
                 "checkpoint_cancelado": checkpoint_cancelado,
             }
         )
@@ -648,8 +676,6 @@ class LimparOrfasView(APIView):
                 motivo = "task_celery_ausente" if task_id else "sem_task_id"
 
             agora = timezone.now()
-            execucao.situacao = "interrompido"
-            execucao.finalizado_em = agora
             detalhe_erro = (
                 "task Celery viva sem atualização de progresso dentro do "
                 "limite configurado."
@@ -659,12 +685,18 @@ class LimparOrfasView(APIView):
                     "scheduled."
                 )
             )
-            execucao.mensagem_erro = (
-                f"Execução interrompida automaticamente: {detalhe_erro}"
+            atualizado = EtlExecucao.objects.filter(
+                id_execucao=execucao.id_execucao,
+                situacao__in=_STATUS_EM_EXECUCAO,
+            ).update(
+                situacao="interrompido",
+                finalizado_em=agora,
+                mensagem_erro=(
+                    f"Execução interrompida automaticamente: {detalhe_erro}"
+                ),
             )
-            execucao.save(
-                update_fields=["situacao", "finalizado_em", "mensagem_erro"]
-            )
+            if not atualizado:
+                continue
             checkpoint_liberado = repositorio.marcar_checkpoint_interrompido(
                 execucao.dominio
             )
