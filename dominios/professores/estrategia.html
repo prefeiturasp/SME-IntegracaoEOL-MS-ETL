@@ -10,7 +10,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=27fed22d" />
     <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
-    <script src="../../_static/documentation_options.js?v=57c03b04"></script>
+    <script src="../../_static/documentation_options.js?v=563feb9c"></script>
     <script src="../../_static/doctools.js?v=9bcbadda"></script>
     <script src="../../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../../_static/translations.js?v=beaedd51"></script>
@@ -57,10 +57,13 @@ Apenas registros novos ou alterados são escritos.</p>
 Não usa transação global — a tabela fica temporariamente vazia durante a carga.
 Usado em tabelas sem chave natural estável para hash por linha.</p>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">cargo</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cargo_concurso</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">lotacao_servidor</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">cargo_sobreposto_servidor</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">funcao_atividade_cargo_servidor</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">laudo_medico</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">usuario_eol_servidor</span></code></p></li>
 </ul>
 </section>
 <section id="regras-do-codigo">
@@ -68,7 +71,10 @@ Usado em tabelas sem chave natural estável para hash por linha.</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">_upsert_incremental</span></code> calcula hash com SHA-256 dos <code class="docutils literal notranslate"><span class="pre">update_fields</span></code>, consulta
 <code class="docutils literal notranslate"><span class="pre">EtlAuditoriaLinha</span></code>, filtra apenas o que mudou e faz <code class="docutils literal notranslate"><span class="pre">bulk_create(update_conflicts=True)</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">_full_refresh_por_lote</span></code> executa <code class="docutils literal notranslate"><span class="pre">delete()</span></code> global seguido de <code class="docutils literal notranslate"><span class="pre">bulk_create()</span></code> por lote, sem transação global.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">_full_refresh_por_lote</span></code> executa <code class="docutils literal notranslate"><span class="pre">delete()</span></code> global seguido de
+<code class="docutils literal notranslate"><span class="pre">bulk_create()</span></code> por lote.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">popular_usuarios_eol</span></code> envolve a recarga completa de
+<code class="docutils literal notranslate"><span class="pre">usuario_eol_servidor</span></code> em uma transação atômica.</p></li>
 <li><p>O comando registra <code class="docutils literal notranslate"><span class="pre">modo_escrita</span></code> como <code class="docutils literal notranslate"><span class="pre">&quot;upsert&quot;</span></code> ou <code class="docutils literal notranslate"><span class="pre">&quot;full_refresh&quot;</span></code> em
 <code class="docutils literal notranslate"><span class="pre">EtlExecucaoTabelaEscrita</span></code> com base na constante <code class="docutils literal notranslate"><span class="pre">_TABELAS_UPSERT</span></code>.</p></li>
 </ul>

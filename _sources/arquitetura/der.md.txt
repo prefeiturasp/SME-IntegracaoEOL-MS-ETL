@@ -115,4 +115,6 @@ Domínios externos **não replicados** no `professores_db`:
 | TerritorioSaber | `TurmaGradeTerritorioExperiencia.codigo_territorio_saber` |
 | TipoExperienciaPedagogica | `TurmaGradeTerritorioExperiencia.codigo_experiencia_pedagogica` |
 | Cargo | `CargoBaseServidor.codigo_cargo`, `CargoSobrepostoServidor.codigo_cargo` |
-| FuncaoFuncionarioExterno | `ContratoExterno.codigo_tipo_funcao` |
+| FuncaoFuncionarioExterno | `ContratoExterno.codigo_tipo_funcao` e `ContratoExterno.codigo_funcao_externo` |
+| FuncaoExterno | `ContratoExterno.codigo_funcao_externo` e `ContratoExterno.dc_funcao_externo` |
+| TipoFuncionarioExterno | `ContratoExterno.dc_tipo_funcionario_externo` |

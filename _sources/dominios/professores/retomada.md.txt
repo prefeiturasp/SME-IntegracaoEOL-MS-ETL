@@ -6,11 +6,13 @@ A retomada é baseada em `EtlCheckpointDominio` e em `ultima_fase_concluida` do 
 
 Se `--continuar`:
 - lê checkpoint do domínio `professores`
-- se `ultima_pagina < 4`: `fase_inicial = ultima_pagina + 1`
-- se `ultima_pagina == 4` (tudo concluído): reinicia em fase 1
+- usa a fase da tabela registrada em `indice_sincronizacao`, quando mapeada
+- quando a fase vem de `ultima_pagina`, começa na fase seguinte ou reinicia
+  na fase 1 após a fase 4
 
 Granularidade por tabela e lote via `indice_sincronizacao`:
-- `"tabela:lote"` — tabela interrompida no meio; retoma do lote seguinte (exceto tabelas full-refresh, que sempre reprocessam do lote 0)
+- `"tabela:lote"` — tabela interrompida. Cargas incrementais retomam no
+  lote seguinte e recargas completas recomeçam pelo primeiro lote.
 - `"tabela"` — tabela concluída; próxima tabela começa do lote 0
 - `None` — execução concluída ou nunca iniciada; reinicia do zero
 
