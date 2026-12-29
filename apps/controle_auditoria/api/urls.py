@@ -14,6 +14,7 @@ from apps.controle_auditoria.api.views import (
     MonitoramentoExecucoesView,
     MonitoramentoResumoView,
     ReprocessarErrosView,
+    RetomarExecucaoView,
     RetomarInterrompidasView,
 )
 
@@ -56,6 +57,11 @@ urlpatterns = [
         "execucoes/tabelas-escritas/",
         ExecucoesTabelaEscritaView.as_view(),
         name="execucoes-tabelas-escritas",
+    ),
+    path(
+        "execucoes/<uuid:id_execucao>/retomar/",
+        RetomarExecucaoView.as_view(),
+        name="retomar-execucao",
     ),
     path(
         "execucoes/<str:id_execucao>/",

@@ -60,7 +60,7 @@ FASES_POR_DOMINIO: dict[str, tuple[str, ...]] = {
         "turma_atribuida_ue",
         "disciplina_turma_atribuida_ue",
         "professor_escola_ano",
-        "usuario_eol_servidor",
+        "servidor_vinculo",
     ),
     "programas": (
         "tipo_programa",

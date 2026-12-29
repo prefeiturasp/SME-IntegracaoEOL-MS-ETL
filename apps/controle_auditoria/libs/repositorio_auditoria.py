@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from django.db import transaction
 from django.utils import timezone
 
+from apps.controle_auditoria.libs.controle_tarefas import validar_entrega
 from apps.controle_auditoria.models import (
     EtlCheckpointDominio,
     EtlExecucao,
@@ -18,10 +19,25 @@ from apps.controle_auditoria.models import (
 class RepositorioAuditoriaPostgres:
     """Persiste estado de execucao e checkpoint por dominio."""
 
+    @transaction.atomic
     def iniciar_execucao(
         self, dominio: str, parametros: dict[str, object] | None = None
     ) -> UUID:
-        """Cria registro de execucao em andamento."""
+        """Registra a execução após validar a entrega do Celery.
+
+        Args:
+            dominio: Domínio da carga.
+            parametros: Opções de execução e metadados da tarefa.
+
+        Returns:
+            Identificador da execução iniciada.
+
+        Raises:
+            EntregaObsoletaError: Se a mensagem já foi processada.
+        """
+        disparo = (parametros or {}).get("disparo")
+        if isinstance(disparo, dict):
+            validar_entrega(dominio, disparo)
         id_execucao = uuid4()
         EtlExecucao.objects.create(
             id_execucao=id_execucao,
@@ -39,7 +55,9 @@ class RepositorioAuditoriaPostgres:
         mensagem_erro: str | None = None,
     ) -> None:
         """Finaliza execucao com status final."""
-        EtlExecucao.objects.filter(id_execucao=id_execucao).update(
+        EtlExecucao.objects.filter(id_execucao=id_execucao).exclude(
+            situacao="cancelado"
+        ).update(
             situacao=situacao,
             finalizado_em=timezone.now(),
             mensagem_erro=mensagem_erro,
@@ -185,6 +203,14 @@ class RepositorioAuditoriaPostgres:
         sucesso: bool,
     ) -> None:
         """Atualiza checkpoint do dominio com upsert transacional."""
+        situacao = (
+            EtlExecucao.objects.select_for_update()
+            .filter(id_execucao=ultimo_id_execucao)
+            .values_list("situacao", flat=True)
+            .first()
+        )
+        if situacao == "cancelado":
+            return
         (
             checkpoint,
             criado,
@@ -211,17 +237,41 @@ class RepositorioAuditoriaPostgres:
             checkpoint.ultimo_sucesso_em = timezone.now()
         checkpoint.save()
 
-    def marcar_checkpoint_interrompido(self, dominio: str) -> bool:
+    def marcar_checkpoint_interrompido(
+        self, dominio: str, id_execucao: UUID
+    ) -> bool:
         """Marca o checkpoint como interrompido preservando fase e token.
 
-        Usado pela limpeza de órfãs: a execução morreu sem passar pelo
-        tratamento de erro, então o checkpoint ficou preso em
-        ``em_execucao`` e o ``--continuar`` não conseguia retomar.
+        Args:
+            dominio: Domínio da carga interrompida.
+            id_execucao: Execução à qual o checkpoint deve pertencer.
+
+        Returns:
+            True se o checkpoint da execução foi atualizado.
         """
         atualizados: int = EtlCheckpointDominio.objects.filter(
             dominio=dominio.lower(),
-            ultima_situacao__in=("em_execucao", "em_andamento"),
+            ultimo_id_execucao=id_execucao,
+            ultima_situacao__in=("em_execucao", "em_andamento", "parcial"),
         ).update(ultima_situacao="interrompido")
+        return atualizados > 0
+
+    def marcar_checkpoint_cancelado(
+        self, dominio: str, id_execucao: UUID
+    ) -> bool:
+        """Cancela o checkpoint se ele ainda pertence à execução.
+
+        Args:
+            dominio: Domínio da carga.
+            id_execucao: Identificador da execução cancelada.
+
+        Returns:
+            True se o checkpoint foi atualizado.
+        """
+        atualizados: int = EtlCheckpointDominio.objects.filter(
+            dominio=dominio.lower(),
+            ultimo_id_execucao=id_execucao,
+        ).update(ultima_situacao="cancelado", atualizado_em=timezone.now())
         return atualizados > 0
 
     def upsert_bulk_hashes(

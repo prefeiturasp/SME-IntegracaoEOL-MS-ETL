@@ -16,7 +16,8 @@ from apps.professores.management.commands.etl_professores import (
     _TABELAS_UPSERT,
     Command,
 )
-from apps.professores.services import _ORDEM_TABELAS, EtlProfessoresService
+from apps.professores.services import EtlProfessoresService
+from apps.professores.services.fases import _ORDEM_TABELAS
 
 _RESULTADO_MOCK = {
     "unidade_educacional": 10,
@@ -231,7 +232,7 @@ class EtlProfessoresCommandTest(TestCase):
         self.assertEqual(execucao.situacao, "erro")
         self.assertIn("Retomada não executou", execucao.mensagem_erro)
 
-    @patch("apps.professores.services.EOLService")
+    @patch("apps.professores.services.etl_professores_service.EOLService")
     def test_continuar_recarrega_e_audita_cargo_concurso(
         self, mock_eol: MagicMock
     ) -> None:
