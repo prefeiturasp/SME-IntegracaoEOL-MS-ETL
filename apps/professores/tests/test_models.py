@@ -1,15 +1,18 @@
 """Testes de string representation dos modelos de professores."""
 
+from django.db import models
 from django.test import TestCase
 
 from apps.professores.models import (
     Cargo,
     CargoBaseServidor,
+    CargoConcurso,
     FuncionarioCargo,
     FuncionarioSistemaPerfil,
     FuncionarioUnidadeEducacional,
     Pessoa,
     Professor,
+    UsuarioEolServidor,
 )
 
 
@@ -40,6 +43,19 @@ class ProfessoresModelsTest(TestCase):
         p = Professor(codigo_rf="12345", nome="P")
         obj = CargoBaseServidor(id=1, professor=p)
         self.assertEqual(str(obj), "CargoBase #1 RF=12345")
+
+    def test_cargo_concurso_campos(self) -> None:
+        """Confere o contrato da tabela de cargos de concurso."""
+        meta = CargoConcurso._meta
+        self.assertEqual(meta.db_table, "cargo_concurso")
+        self.assertIsInstance(meta.pk, models.BigAutoField)
+        for nome in ("codigo", "numero_processo", "cargo"):
+            campo = meta.get_field(nome)
+            self.assertIsInstance(campo, models.IntegerField)
+            self.assertFalse(campo.null)
+        descricao = meta.get_field("descricao")
+        self.assertEqual(descricao.max_length, 40)
+        self.assertTrue(descricao.null)
 
     def test_pessoa_str(self) -> None:
         """Verifica __str__ de Pessoa."""
@@ -155,3 +171,36 @@ class ProfessoresModelsTest(TestCase):
             constraint.name for constraint in meta.constraints
         }
         self.assertIn("uq_fsp_login_perfil_sis", nomes_constraints)
+
+    def test_usuario_eol_servidor_meta_e_str(self) -> None:
+        """Valide os metadados e a representação textual do servidor."""
+        obj = UsuarioEolServidor(
+            codigo_servidor=100,
+            codigo_rf="0012345",
+        )
+
+        self.assertEqual(str(obj), "100 - 0012345")
+
+        meta = UsuarioEolServidor._meta
+
+        self.assertEqual(meta.db_table, "usuario_eol_servidor")
+        self.assertIsInstance(meta.pk, models.BigAutoField)
+        self.assertEqual(meta.get_field("codigo_rf").max_length, 7)
+        self.assertEqual(meta.get_field("nome").max_length, 70)
+        self.assertEqual(meta.get_field("cpf").max_length, 11)
+        self.assertEqual(meta.get_field("tipo_laudo").max_length, 1)
+
+        indices = {indice.name: indice.fields for indice in meta.indexes}
+
+        self.assertEqual(
+            indices["idx_ues_codigo_servidor"],
+            ["codigo_servidor"],
+        )
+        self.assertEqual(
+            indices["idx_ues_codigo_rf"],
+            ["codigo_rf"],
+        )
+        self.assertEqual(
+            indices["idx_ues_cpf"],
+            ["cpf"],
+        )

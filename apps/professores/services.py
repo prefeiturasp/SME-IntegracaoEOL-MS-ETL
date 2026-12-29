@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 from inspect import Parameter, signature
 from typing import Any, cast
 
+from django.db import transaction
 from django.db.models import Q
 
 from apps.controle_auditoria.models import EtlAuditoriaLinha
@@ -18,6 +19,7 @@ from apps.professores.dtos.model_in import (
     AtribuicaoAulaIn,
     AtribuicaoExternoIn,
     CargoBaseServidorIn,
+    CargoConcursoIn,
     CargoIn,
     CargoSobrepostoServidorIn,
     ContratoExternoIn,
@@ -35,6 +37,7 @@ from apps.professores.dtos.model_in import (
     ProfessorEscolaAnoIn,
     ProfessorIn,
     TurmaAtribuidaUeIn,
+    UsuarioEolServidorIn,
 )
 from apps.professores.dtos.model_out import (
     AtribuicaoAulaOut,
@@ -49,6 +52,7 @@ from apps.professores.models import (
     AtribuicaoExterno,
     Cargo,
     CargoBaseServidor,
+    CargoConcurso,
     CargoSobrepostoServidor,
     ContratoExterno,
     DisciplinaTurmaAtribuidaUe,
@@ -65,12 +69,14 @@ from apps.professores.models import (
     Professor,
     ProfessorEscolaAno,
     TurmaAtribuidaUe,
+    UsuarioEolServidor,
 )
 from apps.professores.queries import (
     CARGOS_PROFESSOR,
     SQL_ADMINISTRADORES_SGP,
     SQL_ATRIBUICOES_AULA,
     SQL_ATRIBUICOES_EXTERNO,
+    SQL_CARGO_CONCURSO,
     SQL_CARGOS,
     SQL_CARGOS_BASE,
     SQL_CARGOS_SOBREPOSTOS,
@@ -90,6 +96,7 @@ from apps.professores.queries import (
     SQL_PROFESSORES,
     SQL_PROFESSORES_ESCOLA_ANO,
     SQL_TURMAS_ATRIBUIDAS_UE,
+    SQL_USUARIOS_EOL,
 )
 
 logger = logging.getLogger(__name__)
@@ -469,6 +476,7 @@ def _upsert_incremental(
 _TABELAS_FULL_REFRESH: frozenset[str] = frozenset(
     {
         "cargo",
+        "cargo_concurso",
         "lotacao_servidor",
         "cargo_sobreposto_servidor",
         "funcao_atividade_cargo_servidor",
@@ -480,12 +488,14 @@ _TABELAS_FULL_REFRESH: frozenset[str] = frozenset(
         "turma_atribuida_ue",
         "disciplina_turma_atribuida_ue",
         "administrador_escola",
+        "usuario_eol_servidor",
     }
 )
 
 _ORDEM_TABELAS: tuple[str, ...] = (
     "professor",
     "cargo",
+    "cargo_concurso",
     "pessoa",
     "administrador_escola",
     "cargo_base_servidor",
@@ -505,6 +515,7 @@ _ORDEM_TABELAS: tuple[str, ...] = (
     "turma_atribuida_ue",
     "disciplina_turma_atribuida_ue",
     "professor_escola_ano",
+    "usuario_eol_servidor",
 )
 
 
@@ -576,6 +587,18 @@ class EtlProfessoresService:
                 model_class=Cargo,
                 dto_in=CargoIn,
                 pk_field="codigo_cargo",
+                update_fields=(),
+                unique_fields=(),
+                modo_escrita="full_refresh",
+            ),
+            PhaseConfig(
+                nome="cargo_concurso",
+                sql=SQL_CARGO_CONCURSO,
+                table_name="cargo_concurso",
+                source_table="cargo_concurso",
+                model_class=CargoConcurso,
+                dto_in=CargoConcursoIn,
+                pk_field="id",
                 update_fields=(),
                 unique_fields=(),
                 modo_escrita="full_refresh",
@@ -743,6 +766,18 @@ class EtlProfessoresService:
                 unique_fields=(),
                 modo_escrita="full_refresh",
             ),
+            PhaseConfig(
+                nome="usuario_eol_servidor",
+                sql=SQL_USUARIOS_EOL,
+                table_name="usuario_eol_servidor",
+                source_table="v_servidor_cotic",
+                model_class=UsuarioEolServidor,
+                dto_in=UsuarioEolServidorIn,
+                pk_field="id",
+                update_fields=(),
+                unique_fields=(),
+                modo_escrita="full_refresh",
+            ),
         ]
 
     def _sql_com_filtro_ano_letivo(self, consulta: str) -> str:
@@ -887,6 +922,10 @@ class EtlProfessoresService:
     def popular_cargos(self) -> int:
         """Popula a tabela Cargo por lote."""
         return self._popular_config("cargo")
+
+    def popular_cargos_concurso(self) -> int:
+        """Popula a tabela de cargos de concurso."""
+        return self._popular_config("cargo_concurso")
 
     def popular_pessoas(self) -> int:
         """Popula a tabela Pessoa."""
@@ -1223,6 +1262,11 @@ class EtlProfessoresService:
             logger.exception("Erro ao sincronizar administradores SGP")
             return 0
 
+    def popular_usuarios_eol(self) -> int:
+        """Popula a tabela de usuários do EOL."""
+        with transaction.atomic(using="professores_db"):
+            return self._popular_config("usuario_eol_servidor")
+
     def _fase_1(
         self,
         executar_tabela: Callable[[str, Callable[[], int]], None],
@@ -1231,6 +1275,7 @@ class EtlProfessoresService:
         logger.info("[ETL PROF] === Fase 1: Professores, Cargos e Pessoas ===")
         executar_tabela("professor", self.popular_professores)
         executar_tabela("cargo", self.popular_cargos)
+        executar_tabela("cargo_concurso", self.popular_cargos_concurso)
         executar_tabela("pessoa", self.popular_pessoas)
         executar_tabela(
             "administrador_escola", self.popular_administradores_sgp
@@ -1308,6 +1353,9 @@ class EtlProfessoresService:
         )
         executar_tabela(
             "professor_escola_ano", self.popular_professores_escola_ano
+        )
+        executar_tabela(
+            "usuario_eol_servidor", self.popular_usuarios_eol
         )
         self.ultima_fase_concluida = 4
         logger.info("[ETL PROF] Fase 4 concluida.")

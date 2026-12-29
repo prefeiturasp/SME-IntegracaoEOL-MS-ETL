@@ -57,7 +57,7 @@ _TABELAS_UPSERT = frozenset(
 _TOTAL_TABELAS = len(_ORDEM_TABELAS)
 _FASE_TABELA = {tabela: i for i, tabela in enumerate(_ORDEM_TABELAS, 1)}
 _FASES_MACRO: tuple[tuple[str, ...], ...] = (
-    ("professor", "pessoa", "administrador_escola"),
+    ("professor", "cargo", "cargo_concurso", "pessoa", "administrador_escola"),
     ("cargo_base_servidor", "contrato_externo"),
     (
         "lotacao_servidor",
@@ -77,6 +77,7 @@ _FASES_MACRO: tuple[tuple[str, ...], ...] = (
         "turma_atribuida_ue",
         "disciplina_turma_atribuida_ue",
         "professor_escola_ano",
+        "usuario_eol_servidor",
     ),
 )
 _FASE_MACRO_TABELA = {

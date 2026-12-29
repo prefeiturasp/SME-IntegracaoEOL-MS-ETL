@@ -41,3 +41,12 @@ python manage.py etl_professores --anos-letivos 2025 2026
 `popular_funcionarios`, usa
 `upsert` incremental e registra leitura, escrita e checkpoint como as demais
 tabelas incrementais do dominio.
+
+## UsuarioEolServidor
+
+`usuario_eol_servidor` é carregada na fase final por
+`popular_usuarios_eol`, utilizando `full_refresh` em transação atômica.
+
+A carga não é afetada pelo argumento `--anos-letivos`. As atribuições
+de aula consideram o ano corrente da origem, definido por
+`YEAR(GETDATE())`.
